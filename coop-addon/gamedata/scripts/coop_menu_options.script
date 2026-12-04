@@ -1,0 +1,167 @@
+--[[
+	Anomaly Coop - "Co-op" page of the options menu (W4 menu), gamedata\scripts\coop_menu_options.script
+	Installed by modxml_coop_menu.on_xml_read (dxml start-up), before ui_options builds its tree.
+
+	Player group (every player sets their own; coop_settings.ltx: coop/coop_player/* = player):
+		nickname (console coop_nick), port for hosting ([options] coop/coop_player/host_port, read by coop_menu),
+		names above players and their distance (coop_nametags, coop_nametags_dist),
+		party panel / player markers / chat feed on the HUD (W5: applied to coop_core_hud / coop_core_chat),
+		HUD v2 (docs\HUD_V2.md): compass bar on/off and its field of view 120 / 160 / 200 (coop_hud_compass), a line
+		that says where the ping key is (the key itself: Controls > Common, "Co-op: ping", modxml_coop_hud),
+		the net graph (FPS / ping / loss at the top right, coop_hud_netgraph; off by default, unlike the other switches).
+	The host's rules are not on this page any more (game settings, docs\GAME_SETTINGS.md 3.6 and 4.3): friendly fire,
+	shared task rewards, the death rules (docs\CHECKPOINTS_DEATH.md section 9), the autosave, the economy group's rules
+	(coop_economy_core.RULES, read through coop_settings.rule("economy/<id>")) belong to one game. They are set on the new
+	game screen (coop_game_settings_view), kept in the game's record (coop_game_settings, coop_game_schema) and changed for
+	an existing game from the Co-op window; in the game they are read-only for the host too (coop_settings: option lock).
+	Their strings (ui_mm_coop_coop_session_*) stay in the string tables: the catalog's texts and old user.ltx files use them.
+	Console variables are saved by the engine in user.ltx (cfg_save on Apply), not in axr_options.ltx.
+--]]
+
+local installed = false
+local DETAIL_DEFAULT = "end" -- Tab is already bound in G.A.M.M.A.
+local DETAIL_KEYS = {
+	{ "end", "st_coop_key_end", "DIK_END" },
+	{ "home", "st_coop_key_home", "DIK_HOME" },
+	{ "page_up", "st_coop_key_page_up", "DIK_PRIOR" },
+	{ "page_down", "st_coop_key_page_down", "DIK_NEXT" },
+	{ "insert", "st_coop_key_insert", "DIK_INSERT" },
+	{ "delete", "st_coop_key_delete", "DIK_DELETE" },
+}
+
+-- Check box bound to an integer console variable (coop_nametags*: CCC_Integer 0..1). R5 I1: without bool_to_num the
+-- stock ui_options.On_Accept sends "on"/"off", which CCC_Integer reads as 0, so the box could never switch it on.
+local function check(id, cmd)
+	return { id = id, type = "check", val = 1, cmd = cmd, bool_to_num = true }
+end
+
+-- Stored in axr_options.ltx (no console variable): coop/coop_<group>/<id>.
+local function flag(id, def)
+	return { id = id, type = "check", val = 1, def = def }
+end
+
+local function slide(id, link)
+	return { id = "slide_" .. id, type = "slide", link = link, text = "ui_mm_menu_" .. id, size = { 512, 50 } }
+end
+
+function build_page()
+	return {
+		id = "coop", gr = {
+			{ id = "coop_player", sh = true, gr = {
+				slide("coop_player", "ui_options_slider_player"),
+				{ id = "nick", type = "input", val = 0, cmd = "coop_nick" },
+				{ id = "host_port", type = "input", val = 2, min = 1, max = 65535, def = 27960 },
+				check("nametags", "coop_nametags"),
+				check("nametags_dist", "coop_nametags_dist"),
+				flag("party_hud", true),
+				flag("player_spots", true),
+				flag("chat_feed", true),
+				flag("actor_voice", true),
+				-- HUD v2 (docs\HUD_V2.md): the compass bar, its field of view, where the ping key is
+				flag("compass_hud", true),
+				{ id = "compass_fov", type = "list", val = 0, def = "160", no_str = true,
+					content = {
+						{ "120", "st_coop_hud_fov_120" },
+						{ "160", "st_coop_hud_fov_160" },
+						{ "200", "st_coop_hud_fov_200" },
+					} },
+				{ id = "ping_note", type = "desc", text = "st_coop_hud_ping_note", clr = { 255, 200, 200, 200 } },
+				{ id = "hud_parallax_strength", type = "track", val = 2, min = 0, max = 200, step = 10, def = 100 },
+				{ id = "hud_detail_key", type = "list", val = 0, def = DETAIL_DEFAULT, no_str = true, content = DETAIL_KEYS },
+				flag("netgraph", false), -- coop_hud_netgraph: strings st_coop_netgraph.xml
+			}, },
+			-- the host's rules (the old group coop_session) are a game's settings now: see the header
+		},
+	}
+end
+
+local function has_page(list)
+	for i = 1, #list do
+		if type(list[i]) == "table" and list[i].id == "coop" then return true end
+	end
+	return false
+end
+
+-- Appends the page whenever ui_options (re)builds its tree. Append, never insert: init_opt_coder addresses stock
+-- subtrees by index. Idempotent per Lua state.
+function install()
+	if installed then return end
+	local uo = ui_options
+	if not (uo and type(uo.init_opt_base) == "function") then return end
+	installed = true
+	local base = uo.init_opt_base
+	uo.init_opt_base = function(...)
+		base(...)
+		if type(uo.options) == "table" and not has_page(uo.options) then
+			table.insert(uo.options, build_page())
+		end
+	end
+	-- Tree already built by someone before us: add the page now.
+	if type(uo.options) == "table" and #uo.options > 0 and not has_page(uo.options) then
+		table.insert(uo.options, build_page())
+	end
+end
+
+-------------------------------------------------------------------------------
+-- Player group toggles -> core HUD / chat (W5). Read straight from axr_options (player-owned paths); absent = on.
+-------------------------------------------------------------------------------
+-- `def` is what an option nobody set reads as (on, except the net graph).
+local function player_flag(id, def)
+	if def == nil then def = true end
+	local am = rawget(_G, "axr_main")
+	local cfg = am and am.config
+	if not cfg then return def end
+	local ok, v = pcall(function() return cfg:r_value("options", "coop/coop_player/" .. id, 1, def) end)
+	if ok and v == false then return false end
+	if ok and v == true then return true end
+	return def
+end
+
+function actor_voice_enabled() return player_flag("actor_voice") end
+
+local function player_value(id, def, kind)
+	local am = rawget(_G, "axr_main")
+	local cfg = am and am.config
+	if not cfg then return def end
+	local ok, v = pcall(function() return cfg:r_value("options", "coop/coop_player/" .. id, kind or 0, def) end)
+	if ok and v ~= nil then return v end
+	return def
+end
+
+function hud_parallax_strength()
+	local value = tonumber(player_value("hud_parallax_strength", 100, 2))
+	if not value or value ~= value then return 100 end
+	return math.min(200, math.max(0, value))
+end
+
+function hud_detail_key()
+	local keys = rawget(_G, "DIK_keys")
+	if not keys then return nil end
+	local value = player_value("hud_detail_key", DETAIL_DEFAULT)
+	for _, entry in ipairs(DETAIL_KEYS) do
+		if entry[1] == value then return keys[entry[3]] end
+	end
+	return keys.DIK_END
+end
+
+function apply_player_flags()
+	local hud = rawget(_G, "coop_core_hud")
+	if hud and hud.set_party_enabled then pcall(hud.set_party_enabled, player_flag("party_hud")) end
+	if hud and hud.set_spots_enabled then pcall(hud.set_spots_enabled, player_flag("player_spots")) end
+	local compass = rawget(_G, "coop_hud_compass")
+	if compass and compass.set_enabled then pcall(compass.set_enabled, player_flag("compass_hud")) end
+	if compass and compass.set_fov then pcall(compass.set_fov, player_value("compass_fov", "160")) end
+	local chat = rawget(_G, "coop_core_chat")
+	if chat and chat.set_feed_enabled then pcall(chat.set_feed_enabled, player_flag("chat_feed")) end
+	local net = rawget(_G, "coop_hud_netgraph")
+	if net and net.set_enabled then pcall(net.set_enabled, player_flag("netgraph", false)) end
+end
+
+local function on_option_change() apply_player_flags() end
+local function actor_on_first_update() apply_player_flags() end
+
+function on_game_start()
+	if not rawget(_G, "coop") then return end
+	RegisterScriptCallback("on_option_change", on_option_change)
+	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
+end

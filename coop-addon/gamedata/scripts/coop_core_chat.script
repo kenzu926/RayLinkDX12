@@ -1,0 +1,652 @@
+--[[
+	Anomaly Coop - core group: text chat (gamedata\scripts\coop_core_chat.script)
+	Layout configs\ui\ui_coop_core.xml (chat, chat_feed), strings configs\text\{rus,eng}\st_coop_core.xml.
+
+	Open: the engine key action "chat" (Options > Controls > Common > "Co-op: chat", added by modxml_coop_menu;
+	or console `bind chat kY`), or Enter while Enter has no game action. Enter sends and closes, Esc closes.
+	Transport: coop.send_chat -> every player. Every line, ours included, comes back from the engine through
+	coop_main.on_chat(nick, text) -> on_line(). The last lines are kept in coop.stash, so a level load keeps
+	the history; while the window is closed a HUD feed shows new lines for a few seconds.
+	Commands (never sent): /help, /players, /go (host: move the group to the level a player asked for).
+	Look (W8): nicks in the player's colour (coop_allies palette), feed lines on dark plates sized to the text,
+	an envelope (configs\ui\textures_descr\ui_coop_icons.xml) before the window title.
+
+	For other scripts:
+		coop_core_chat.system(text)        a local line (not sent)
+		coop_core_chat.open() / close() / is_open()
+--]]
+
+local api = rawget(_G, "coop") -- engine namespace, nil on an exe without co-op
+
+local string_format = string.format
+local tostring, tonumber, type, ipairs, pairs, pcall = tostring, tonumber, type, ipairs, pairs, pcall
+
+local MAX_LINES = 40 -- history kept
+local FEED_LINES = 6 -- lines in the HUD feed
+local FEED_MS = 12000 -- a new line stays in the feed this long
+local FADE_MS = 2000 -- last part of FEED_MS: fading out
+local MAX_LEN = 200 -- characters per line (also max_symb_count of the input)
+local STASH_KEY = "coop_core_chat"
+local XML_FILE = "ui_coop_core.xml"
+
+local COLORS = { -- r, g, b
+	other = { 230, 230, 230 },
+	self = { 170, 225, 170 },
+	sys = { 240, 200, 120 },
+}
+
+local function log(fmt, ...)
+	local ok, line = pcall(string_format, fmt, ...)
+	printf("[coop-chat] %s", ok and line or tostring(fmt))
+end
+
+-- Translated string, or the English fallback when the string table does not have the id.
+local function tr(id, fallback)
+	local ok, s = pcall(game.translate_string, id)
+	if not ok or type(s) ~= "string" or s == id then return fallback or id end
+	return s
+end
+
+local function live()
+	return api ~= nil and api.is_active() and (coop_mode.decides_world() or api.is_live())
+end
+
+local function players()
+	if not api then return {} end
+	local ok, list = pcall(api.players)
+	return ok and type(list) == "table" and list or {}
+end
+
+local function my_nick()
+	for _, p in ipairs(players()) do
+		if p.is_self then return p.nick end
+	end
+end
+
+local function call(name, ...)
+	local f = api and api[name]
+	if type(f) ~= "function" then return nil end
+	local ok, a, b = pcall(f, ...)
+	if not ok then return nil end
+	return a, b
+end
+
+-- the host's badge of a row (plan 2026-11-12 s.1.3): the engine's is_host; an older engine has no field: peer 0, as before
+local function host_badge(p)
+	if p.is_host ~= nil then return p.is_host == true end
+	return p.id == 0
+end
+
+-- A line of the world server's own seat (peer 0, which plays no character: the operator's `say`, the server console's chat) is
+-- shown from "World", never from the server's nick. `from` is the sender's peer as the engine names it (coop_main.on_chat): a player
+-- who took the server's nick is not the World, and a line without a sender is nobody's.
+local function sender_of(nick, from)
+	if from ~= 0 then return nick end
+	local link = call("server_link")
+	if type(link) == "table" and link.plays == false then
+		return tr("st_coop_core_chat_world", "World")
+	end
+	return nick
+end
+
+-- Text from the network or the player: one line, no UI colour codes, capped.
+local function clean(s)
+	s = tostring(s or "")
+	s = s:gsub("[%c]", " ")
+	s = s:gsub("\\n", " ")
+	s = s:gsub("%%c%[", "%%c (")
+	if #s > MAX_LEN * 2 then s = s:sub(1, MAX_LEN * 2) end
+	return s
+end
+
+local function trim(s)
+	return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-------------------------------------------------------------------------------
+-- History
+-------------------------------------------------------------------------------
+local lines = {} -- { nick, text, kind ("other" | "self" | "sys"), at (time_global, -1 for restored lines) }
+local version = 0
+local stats = { shown = 0, sent = 0, refused = 0, commands = 0 }
+
+local function save_history()
+	if not (api and api.stash_set) then return end
+	local cm = rawget(_G, "coop_main")
+	if not (cm and cm.encode) then return end
+	local t = { n = #lines }
+	for i, l in ipairs(lines) do
+		t["k" .. i] = l.kind
+		t["n" .. i] = l.nick or ""
+		t["t" .. i] = l.text
+	end
+	pcall(api.stash_set, STASH_KEY, cm.encode(t))
+end
+
+local function load_history()
+	if not (api and api.stash_get) then return end
+	local cm = rawget(_G, "coop_main") or coop_main
+	if not (cm and cm.decode) then return end
+	local ok, s = pcall(api.stash_get, STASH_KEY)
+	if not (ok and type(s) == "string" and s ~= "") then return end
+	local t = cm.decode(s)
+	local n = math.min(tonumber(t.n) or 0, MAX_LINES)
+	local restored = {}
+	for i = 1, n do
+		local kind = t["k" .. i]
+		if COLORS[kind] and type(t["t" .. i]) == "string" then
+			restored[#restored + 1] = { kind = kind, nick = tostring(t["n" .. i] or ""), text = t["t" .. i], at = -1 }
+		end
+	end
+	for _, l in ipairs(lines) do restored[#restored + 1] = l end -- lines that came before this (rare)
+	while #restored > MAX_LINES do table.remove(restored, 1) end
+	lines = restored
+	version = version + 1
+end
+
+local GUI -- forward: the chat window
+
+local function add(kind, nick, text)
+	lines[#lines + 1] = { kind = kind, nick = nick, text = clean(text), at = time_global() }
+	while #lines > MAX_LINES do table.remove(lines, 1) end
+	version = version + 1
+	save_history()
+	if GUI and GUI:IsShown() then pcall(GUI.Refill, GUI) end
+end
+
+local function line_text(l)
+	if l.kind == "sys" or not l.nick or l.nick == "" then return l.text end
+	return l.nick .. ": " .. l.text
+end
+
+-- Player colour of a nick (W6 palette, slot = peer id) or nil: players who left keep the plain colour.
+local function nick_rgb(nick)
+	local al = rawget(_G, "coop_allies")
+	if not (al and al.color and nick and nick ~= "") then return nil end
+	for _, p in ipairs(players()) do
+		if p.nick == nick and type(p.id) == "number" then
+			local ok, r, g, b = pcall(al.color, p.id)
+			if ok and r then return { r, g, b } end
+		end
+	end
+	return nil
+end
+
+-- The line with colour codes: nick in the player's colour, text in the kind's colour (alpha for the fade).
+local function line_rich(l, alpha)
+	alpha = alpha or 255
+	local c = COLORS[l.kind] or COLORS.other
+	local body = string_format("%%c[%d,%d,%d,%d]", alpha, c[1], c[2], c[3])
+	if l.kind == "sys" or not l.nick or l.nick == "" then return body .. l.text end
+	local n = nick_rgb(l.nick) or c
+	return string_format("%%c[%d,%d,%d,%d]", alpha, n[1], n[2], n[3]) .. l.nick .. ":" .. body .. " " .. l.text
+end
+
+local function argb(kind, alpha)
+	local c = COLORS[kind] or COLORS.other
+	return GetARGB(alpha or 255, c[1], c[2], c[3])
+end
+
+-- A local line, not sent to anybody.
+function system(text)
+	add("sys", nil, tostring(text or ""))
+end
+
+-- Engine chat line (coop_main.on_chat). Returns true: shown here.
+function on_line(nick, text, from)
+	nick = clean(nick)
+	local me = my_nick()
+	local kind = (me and nick == me) and "self" or "other"
+	if kind == "other" then nick = sender_of(nick, from) end
+	add(kind, nick, text)
+	stats.shown = stats.shown + 1
+	if kind == "other" then
+		local snd = rawget(_G, "xr_sound")
+		if snd and snd.set_sound_play and db.actor then pcall(snd.set_sound_play, AC_ID, "pda_tips") end
+	end
+	return true
+end
+
+-------------------------------------------------------------------------------
+-- Commands
+-------------------------------------------------------------------------------
+local function cmd_help()
+	system(tr("st_coop_core_chat_help1", "/players - who is in the session"))
+	system(tr("st_coop_core_chat_help2", "/go - (host) move the group to the level a player asked for"))
+	system(tr("st_coop_core_chat_help3", "/help - this list"))
+end
+
+local function cmd_players()
+	local list = players()
+	table.sort(list, function(a, b) return (tonumber(a.id) or 0) < (tonumber(b.id) or 0) end)
+	system(string_format("%s %d", tr("st_coop_core_players", "Players:"), #list))
+	for _, p in ipairs(list) do
+		local parts = { tostring(p.nick) }
+		if host_badge(p) then parts[#parts + 1] = tr("st_coop_core_tag_host", "(host)") end
+		if p.is_self then
+			parts[#parts + 1] = tr("st_coop_core_tag_you", "(you)")
+		else
+			parts[#parts + 1] = string_format(tr("st_coop_core_ping", "ping %d ms"), tonumber(p.rtt) or 0)
+			local obj = p.avatar_id and level.object_by_id(p.avatar_id)
+			if obj and db.actor then
+				parts[#parts + 1] = string_format("%.0f m", obj:position():distance_to(db.actor:position()))
+			end
+		end
+		system("  " .. table.concat(parts, "  "))
+	end
+end
+
+local function cmd_go()
+	if not api then return end
+	-- the host's right (plan 2026-11-12 s.2.3): the host here, or the operator of a world server, who asks the server
+	local decides = api.is_active() and coop_mode.decides_world()
+	local rights = decides or call("has_host_rights") == true
+	if not rights then
+		system(tr("st_coop_core_go_host_only", "Only the host can move the group."))
+		return
+	end
+	if not decides then
+		local ok, why = call("operator_command", "/go")
+		if ok ~= true then
+			log("! /go: the operator's command was not sent (%s)", tostring(why))
+			system(tr("st_coop_core_go_host_only", "Only the host can move the group."))
+		end
+		return
+	end
+	local pl = rawget(_G, "coop_core_player")
+	if pl and pl.accept_transition then
+		pl.accept_transition()
+	else
+		exec_console_cmd("coop_accept_transition")
+	end
+end
+
+local COMMANDS = { help = cmd_help, players = cmd_players, go = cmd_go }
+
+local function command(text)
+	stats.commands = stats.commands + 1
+	local name = text:match("^/(%S+)")
+	local f = name and COMMANDS[name:lower()]
+	if f then
+		local ok, err = pcall(f)
+		if not ok then log("! command /%s failed: %s", tostring(name), tostring(err)) end
+	else
+		system(tr("st_coop_core_chat_unknown", "Unknown command. /help lists them."))
+	end
+end
+
+-- coop.op.answer (plan 2026-11-12 s.2.3): the world server's answer to a command of its operator, { cmd, ok, text } (coop_main
+-- decodes it; text = lines joined by "\n"). coop_dbg / coop_debug go where the debug results go (the F7 window's feed), the rest
+-- of the console commands (kick, time, restore, players, status, /go, say) to the chat as local lines.
+local ANSWER_LINES = 24 -- an answer of up to 8 KiB: the chat keeps the first lines
+-- command -> the script and the function a waiting window takes its answer by (loaded scripts only: rawget)
+local ANSWER_TAKERS = { coop_game_set = { "coop_settings", "on_operator_answer" }, coop_restore = { "coop_menu", "on_restore_answer" } }
+function on_op_answer(payload, from)
+	if from ~= 0 then return end -- the world server's address on this machine; a player cannot send it
+	local t = payload
+	if type(t) == "string" then
+		local cm = rawget(_G, "coop_main") or coop_main
+		local ok, d = pcall(cm.decode, t)
+		t = ok and d or nil
+	end
+	if type(t) ~= "table" then return end
+	local cmd = tostring(t.cmd or "?")
+	local good = t.ok == true or t.ok == 1 or t.ok == "1" or t.ok == "true"
+	local list = {}
+	for l in tostring(t.text or ""):gmatch("[^\n]+") do
+		if #list >= ANSWER_LINES then break end
+		list[#list + 1] = clean(l) -- plain text: no control characters, no UI colour codes (the feed and the chat draw %c[...])
+	end
+	if #list == 0 then list[1] = cmd .. (good and ": ok" or ": refused") end
+	-- a window that waits for this answer takes it (the settings of the operator, the server's autosaves in the Co-op window); the
+	-- list of autosaves is longer than the chat's lines, so it gets every line. true from the window: the chat leaves it out.
+	local waiting = ANSWER_TAKERS[cmd]
+	local taker = waiting and rawget(_G, waiting[1])
+	if type(taker) == "table" and type(taker[waiting[2]]) == "function" then
+		local all = {}
+		for l in tostring(t.text or ""):gmatch("[^\n]+") do all[#all + 1] = clean(l) end
+		local ok, taken = pcall(taker[waiting[2]], good, all)
+		if not ok then log("! the answer to %s: %s", cmd, tostring(taken)) end
+		if ok and taken == true and cmd == "coop_restore" then return end
+	end
+	local dbg = rawget(_G, "coop_debug_client")
+	if (cmd == "coop_dbg" or cmd == "coop_debug") and type(dbg) == "table" and type(dbg.add_line) == "function" then
+		for i = #list, 1, -1 do pcall(dbg.add_line, list[i], good and "ok" or "err") end -- the feed puts the newest on top
+		return
+	end
+	for _, l in ipairs(list) do system(l) end
+end
+
+-- A chat command ("/players"), as if typed (also the tests' way in).
+function run_command(text)
+	command(trim(text))
+end
+
+local function submit(text)
+	text = trim(text)
+	if text == "" then return end
+	if text:sub(1, 1) == "/" then
+		command(text)
+		return
+	end
+	if #text > MAX_LEN then text = text:sub(1, MAX_LEN) end
+	local ok = live() and api.send_chat and api.send_chat(text)
+	if ok then
+		stats.sent = stats.sent + 1
+	else
+		stats.refused = stats.refused + 1
+		system(tr("st_coop_core_chat_not_sent", "Not sent: no co-op session."))
+	end
+end
+
+-------------------------------------------------------------------------------
+-- Chat window
+-------------------------------------------------------------------------------
+class "UICoopChat" (CUIScriptWnd)
+
+function UICoopChat:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	local xml = CScriptXmlInit()
+	self.xml = xml
+	xml:ParseFile(XML_FILE)
+	self.box = xml:InitStatic("chat", self)
+	xml:InitFrame("chat:frame", self.box)
+	local icon = xml:InitStatic("chat:icon", self.box)
+	pcall(function() -- the layout is stretched on wide screens: keep the envelope's shape
+		local dev = device()
+		local k = (dev.width / dev.height) / (1024 / 768)
+		if k > 1.01 then icon:SetWndSize(vector2():set(icon:GetWidth() / k, icon:GetHeight())) end
+	end)
+	self.title = xml:InitTextWnd("chat:title", self.box)
+	self.history = xml:InitScrollView("chat:history", self.box)
+	self.input = xml:InitEditBox("chat:input", self.box)
+	self:Register(self.input, "input")
+	self.hint = xml:InitTextWnd("chat:hint", self.box)
+	self:AddCallback("input", ui_events.EDIT_TEXT_COMMIT, self.OnCommit, self)
+	self.title:SetText(tr("st_coop_core_chat_title", "Co-op chat"))
+	self.hint:SetText(tr("st_coop_core_chat_hint", "Enter - send, Esc - close, /help - commands"))
+end
+
+function UICoopChat:__finalize()
+end
+
+function UICoopChat:Refill()
+	self.history:Clear()
+	for _, l in ipairs(lines) do
+		local row = self.xml:InitTextWnd("chat:row", nil)
+		row:SetText(line_rich(l))
+		row:SetTextColor(argb(l.kind))
+		row:AdjustHeightToText()
+		self.history:AddWindow(row, true)
+		row:SetAutoDelete(true)
+	end
+	self.history:ScrollToEnd()
+end
+
+function UICoopChat:Open()
+	self:Refill()
+	self:ShowDialog(true)
+	local box = self.input
+	box:SetText("")
+	box:CaptureFocus(true)
+	if rawget(_G, "Register_UI") then Register_UI("UICoopChat", "coop_core_chat") end
+end
+
+function UICoopChat:Close()
+	self.input:CaptureFocus(false)
+	if self:IsShown() then self:HideDialog() end
+	if rawget(_G, "Unregister_UI") then Unregister_UI("UICoopChat") end
+end
+
+-- Enter in the input line (the edit box sends EDIT_TEXT_COMMIT and drops its focus).
+function UICoopChat:OnCommit()
+	if not self:IsShown() then return end
+	local text = self.input:GetText()
+	self.input:SetText("")
+	self:Close()
+	submit(text)
+end
+
+function UICoopChat:OnKeyboard(dik, keyboard_action)
+	local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+		if dik == DIK_keys.DIK_ESCAPE then
+			self:Close()
+			return true
+		elseif not res and (dik == DIK_keys.DIK_RETURN or dik == DIK_keys.DIK_NUMPADENTER) then
+			self:OnCommit() -- the input had lost its focus (mouse click)
+			return true
+		end
+	end
+	return res
+end
+
+function open()
+	if not live() then return false end
+	local ok, err = pcall(function()
+		if not GUI then GUI = UICoopChat() end
+		if not GUI:IsShown() then GUI:Open() end
+	end)
+	if not ok then
+		log("! chat window failed: %s", tostring(err))
+		GUI = nil
+	end
+	return ok
+end
+
+function close()
+	if GUI and GUI:IsShown() then GUI:Close() end
+end
+
+function is_open()
+	return GUI ~= nil and GUI:IsShown()
+end
+
+-------------------------------------------------------------------------------
+-- HUD feed
+-------------------------------------------------------------------------------
+class "UICoopChatFeed" (CUIScriptWnd)
+
+function UICoopChatFeed:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	local xml = CScriptXmlInit()
+	xml:ParseFile(XML_FILE)
+	self.box = xml:InitStatic("chat_feed", self)
+	self.rows, self.plates = {}, {}
+	for i = 1, FEED_LINES do
+		local p = xml:InitStatic("chat_feed:plate", self.box) -- dark plate under the line, sized to the text
+		p:Show(false)
+		self.plates[i] = p
+	end
+	for i = 1, FEED_LINES do
+		local r = xml:InitTextWnd("chat_feed:line", self.box)
+		r:Show(false)
+		self.rows[i] = r
+	end
+	self.line_w = self.rows[1]:GetWidth()
+	self.next_at = 0
+end
+
+function UICoopChatFeed:__finalize()
+end
+
+local function hud_visible()
+	local f = rawget(_G, "main_hud_shown")
+	if not f then return true end
+	local ok, v = pcall(f)
+	return not ok or v == true
+end
+
+local PLATE_PAD_X, PLATE_PAD_Y, PLATE_GAP = 5, 1, 3 -- units around a line's text, between lines
+local PLATE_ALPHA = 120
+
+function UICoopChatFeed:Refresh(tg)
+	local rows, plates = self.rows, self.plates
+	local used = 0
+	if not is_open() and hud_visible() then
+		local y = self.box:GetHeight()
+		local max_w = self.line_w - PLATE_PAD_X * 2
+		for i = #lines, 1, -1 do
+			local l = lines[i]
+			local age = l.at >= 0 and (tg - l.at) or FEED_MS
+			if age >= FEED_MS or used >= FEED_LINES then break end
+			used = used + 1
+			local r, p = rows[used], plates[used]
+			local left = FEED_MS - age
+			local alpha = left < FADE_MS and math.floor(255 * left / FADE_MS) or 255
+			-- width of the plain text first (AdjustWidthToText counts colour codes too), then the coloured one
+			r:SetWndSize(vector2():set(max_w, r:GetHeight()))
+			r:SetText(line_text(l))
+			r:AdjustWidthToText()
+			local w = math.min(r:GetWidth(), max_w)
+			r:SetWndSize(vector2():set(w, r:GetHeight()))
+			r:SetText(line_rich(l, alpha))
+			r:AdjustHeightToText()
+			y = y - r:GetHeight() - PLATE_PAD_Y * 2
+			if y < 0 then
+				used = used - 1
+				break
+			end
+			r:SetWndPos(vector2():set(PLATE_PAD_X, y + PLATE_PAD_Y))
+			r:SetTextColor(argb(l.kind, alpha))
+			r:Show(true)
+			p:SetWndPos(vector2():set(0, y))
+			p:SetWndSize(vector2():set(w + PLATE_PAD_X * 2, r:GetHeight() + PLATE_PAD_Y * 2))
+			p:SetTextureColor(GetARGB(math.floor(PLATE_ALPHA * alpha / 255), 0, 0, 0))
+			p:Show(true)
+			y = y - PLATE_GAP
+		end
+	end
+	for i = used + 1, FEED_LINES do
+		rows[i]:Show(false)
+		plates[i]:Show(false)
+	end
+end
+
+function UICoopChatFeed:Update()
+	CUIScriptWnd.Update(self)
+	local tg = time_global()
+	if tg < self.next_at then return end
+	self.next_at = tg + 100
+	local ok, err = pcall(self.Refresh, self, tg)
+	if not ok then
+		self.next_at = tg + 5000
+		log("! feed refresh failed: %s", tostring(err))
+	end
+end
+
+local FEED -- HUD dialog, while this Lua state lives
+
+local function feed_on()
+	if FEED then return end
+	local ok, err = pcall(function()
+		FEED = UICoopChatFeed()
+		get_hud():AddDialogToRender(FEED)
+	end)
+	if not ok then
+		FEED = nil
+		log("! chat feed failed: %s", tostring(err))
+	end
+end
+
+local function feed_off()
+	if not FEED then return end
+	pcall(function() get_hud():RemoveDialogToRender(FEED) end)
+	FEED = nil
+end
+
+-------------------------------------------------------------------------------
+-- Keys, keybinding list, callbacks
+-------------------------------------------------------------------------------
+local not_bound -- dik_to_bind() of a key nobody binds (F15): "no action"
+
+local function enter_is_free(dik)
+	if not_bound == nil then
+		local ok, v = pcall(dik_to_bind, DIK_keys.DIK_F15)
+		not_bound = ok and v or false
+	end
+	return not_bound ~= false and dik_to_bind(dik) == not_bound
+end
+
+local function is_chat_key(dik)
+	local bind = dik_to_bind(dik)
+	if key_bindings.kCHAT and bind == key_bindings.kCHAT then return true end
+	if dik == DIK_keys.DIK_RETURN or dik == DIK_keys.DIK_NUMPADENTER then
+		return enter_is_free(dik)
+	end
+	return false
+end
+
+local function on_key_press(dik)
+	if is_open() or not live() or not db.actor then return end
+	if not is_chat_key(dik) then return end
+	local check = rawget(_G, "Check_UI")
+	if check and check() then return end
+	open()
+end
+
+-- "Co-op: chat" in the key bindings (Options > Controls > Common) is added by modxml_coop_menu (W5): dxml start-up,
+-- so the entry is there in the main menu too, not only in game.
+
+-- HUD feed on/off (the player's option coop/coop_player/chat_feed, applied by coop_menu_options). The window stays.
+local feed_enabled = true
+function set_feed_enabled(on)
+	feed_enabled = on and true or false
+	if not feed_enabled then feed_off() end
+end
+
+-- The window hidden some other way than Close() (the engine closing dialogs): its UI registration would stay and
+-- keep main_hud_shown() false for good (stock HUD indicators, party panel and this feed hidden). Drop it.
+local function unregister_stale()
+	local guis = rawget(_G, "_GUIs")
+	if type(guis) == "table" and guis.UICoopChat and not is_open() and rawget(_G, "Unregister_UI") then
+		pcall(Unregister_UI, "UICoopChat")
+		log("chat window was closed without Close(): its UI registration removed")
+	end
+end
+
+local next_tick = 0
+local function actor_on_update()
+	local tg = time_global()
+	if tg < next_tick then return end
+	next_tick = tg + 500
+	unregister_stale()
+	if live() and feed_enabled then
+		feed_on()
+	elseif live() then
+		feed_off()
+	elseif api and not api.is_active() then
+		if is_open() then close() end
+		feed_off()
+	end
+end
+
+local function actor_on_net_destroy()
+	if is_open() then close() end
+	feed_off()
+	GUI = nil
+end
+
+function print_status()
+	log("chat: %d line(s) kept, shown %d, sent %d, refused %d, commands %d, window %s, feed %s", #lines,
+		stats.shown, stats.sent, stats.refused, stats.commands, is_open() and "open" or "closed", FEED and "on" or "off")
+end
+
+-- on_game_start must not throw: axr_main runs every script's on_game_start in one unprotected loop, and an
+-- error here would skip all the scripts after this one, single player included (W5).
+local function start_step(what, f)
+	local ok, err = pcall(f)
+	if not ok then printf("! [coop_core_chat] %s failed: %s", what, tostring(err)) end
+end
+
+function on_game_start()
+	if not api then return end -- an exe without co-op: nothing of this runs
+	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("actor_on_update", actor_on_update)
+	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
+	start_step("load_history", load_history)
+	start_step("coop.op.answer", function()
+		local cm = rawget(_G, "coop_main") or coop_main
+		if cm and type(cm.add_event_handler) == "function" then cm.add_event_handler("coop.op.answer", on_op_answer) end
+	end)
+end

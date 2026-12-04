@@ -1,0 +1,517 @@
+--[[
+	Anomaly Coop - co-op debug: the world server's side (gamedata\scripts\coop_debug_server.script), docs\DEBUG_DESIGN.md B.5-B.7.
+
+	Debug is a right of the server (like sv_cheats): the world server (WS) keeps it on or off (the engine, coop.debug). Every player
+	asks through coop.sync.request("coop.dbg.<class>", {v = 1, cmd = <id>, ...}), the host player too (over the local link, peer 0):
+	one path for all, no permission ever depends on peer 0. The server decides and runs; the result reaches everybody by the usual
+	synchronisation (EntitySpawn, TimeSync, WeatherSync, InfoPortion, MoneyBalance).
+
+	Handlers (WS): coop.dbg.view | world | self | spawn | target, each with its own coop.sync.limit (B.5). The checks, in order:
+		debug on (view passes while off) -> v -> cmd known and of this class -> P.player(from) -> the schema (coop_debug_cmds) ->
+		the player stands (personal spawn and teleport) -> the target exists and is no player -> where it runs (B.6) -> the
+		authority checks the point (lv, 2 m from its vertex, 200 m from the player, gvid from his character) -> run, log, announce.
+	Answers: true, {msg = "...", id = ...} | false, "<code>" | true, "forwarded" (a map server runs it; the end comes as coop.dbg.note).
+
+	Where (coop_debug_cmds .where): ws - here. player_level - the authority of the player's level: here when this process leads it
+	(P.player(peer).here), else the level dispatcher. target_level - here, a far order (kill / release), or the level dispatcher.
+	A squad or an object at a smart: the authority of the smart's level when players stand there, else the WS makes it offline.
+
+	Events (flat tables, coop_main.encode):
+		The level dispatcher handles coop.dbg.run, coop.dbg.done and coop.dbg.note.
+		coop.dbg.say   WS -> all      { nick, cmd, text }: the announcement "[debug] <nick>: <text>" in the chat feed (B.5), shown here
+		                              too when this process has a player; a machine takes it from 0 only
+		coop.dbg.order WS -> player   { k = "level", name }: the player's machine runs the stock level change (package 3 handles it)
+
+	Server console (B.7): coop_dbg <cmd> [@player] [key=value ...] -> console(line): the same registry and checks, the requester is
+	the console; a personal command needs @player (nick in any case, @2 or @#2). It needs coop_debug on, like sv_cheats; help works
+	always. Lua (coop_dbg lua <code>) only here, never from a player. Answers go to coop.debug.say (log and the dedicated window).
+
+	Debug on marks the world with the stock infoportion debug_mode_flag_on (S/game_statistics.script 248), owner decision 1.
+--]]
+
+local api = rawget(_G, "coop") -- engine namespace, nil on an exe without co-op
+
+local tostring, tonumber, type, pairs, ipairs, pcall = tostring, tonumber, type, pairs, ipairs, pcall
+local string_format = string.format
+
+local HANDLERS = {
+	view = { name = "coop.dbg.view", burst = 30, per_sec = 10 },
+	world = { name = "coop.dbg.world", burst = 5, per_sec = 0.5 },
+	self = { name = "coop.dbg.self", burst = 10, per_sec = 2 },
+	spawn = { name = "coop.dbg.spawn", burst = 10, per_sec = 2 },
+	target = { name = "coop.dbg.target", burst = 10, per_sec = 2 },
+}
+local EV_SAY = "coop.dbg.say"
+local DEBUG_INFO = "debug_mode_flag_on"
+local LAST_PLAYER_PEER = 16 -- kMaxPeerSlots - 1 (coop_protocol.h)
+local MAX_NICK_BYTES = 128
+local MAX_SAY_BYTES = 2048
+
+local function fmt(f, ...)
+	local ok, s = pcall(string_format, f, ...)
+	return ok and s or tostring(f)
+end
+
+local function log(f, ...)
+	printf("[coop-dbg] %s", fmt(f, ...))
+end
+
+local function R() return rawget(_G, "coop_debug_cmds") or coop_debug_cmds end
+local function P() return rawget(_G, "coop_npc_players") or coop_npc_players end
+local function cmain() return rawget(_G, "coop_main") or coop_main end
+
+-------------------------------------------------------------------------------
+-- Roles and state
+-------------------------------------------------------------------------------
+local function call(f, ...)
+	if type(f) ~= "function" then return nil end
+	local ok, v = pcall(f, ...)
+	return ok and v or nil
+end
+
+-- coop.debug.state() of the contract: a table {on, source, serial} (or a bare boolean)
+function debug_on()
+	local d = api and api.debug
+	if not (d and d.state) then return false end
+	local ok, s = pcall(d.state)
+	if not ok then return false end
+	if type(s) == "table" then return s.on == true or s.on == 1 end
+	return s == true
+end
+
+function say(line)
+	log("%s", line)
+	local d = api and api.debug
+	if d and d.say then pcall(d.say, line) end
+end
+
+-------------------------------------------------------------------------------
+-- Announcements (B.5): everybody sees who did what, like sv_cheats
+-------------------------------------------------------------------------------
+local function tr(id, fallback)
+	local ok, s = pcall(game.translate_string, id)
+	if not ok or type(s) ~= "string" or s == id then return fallback end
+	return s
+end
+
+local function show(nick, text)
+	local line = fmt("%s %s: %s", tr("st_coop_dbg_say_prefix", "[debug]"), tostring(nick), tostring(text))
+	local chat = rawget(_G, "coop_core_chat") or coop_core_chat
+	if chat and chat.system then
+		pcall(chat.system, line)
+	end
+end
+
+function announce(by, id, text)
+	say(fmt("[debug] %s: %s", tostring(by), tostring(text)))
+	coop_mode.publish(EV_SAY, { nick = by, cmd = id, text = text })
+	-- the WS's own Lua gets no copy of its broadcast: its player (the host player) is shown here
+	if coop_mode.actor_is_player() then show(by, text) end
+end
+
+local function on_say(payload, from)
+	local trusted = from == 0
+	if not coop_trust.pass("debug_say_sender", trusted, "debug announcement from peer %s", tostring(from)) or not trusted then return end
+	local t = P().decode(payload)
+	local valid = type(t.nick) == "string" and #t.nick <= MAX_NICK_BYTES and R().get(t.cmd) ~= nil
+		and type(t.text) == "string" and #t.text <= MAX_SAY_BYTES
+	if not coop_trust.pass("debug_say_payload", valid, "invalid debug announcement from peer %s", tostring(from)) or not valid then return end
+	show(t.nick, t.text)
+end
+
+-------------------------------------------------------------------------------
+-- Running a command here (the WS, or a map server for its level)
+-------------------------------------------------------------------------------
+local function result_of(ok, r, x)
+	if not ok then return false, r, x end
+	if type(r) == "table" then return true, r end
+	return true, { msg = tostring(r), id = x }
+end
+
+-- target kind checks on the authority, where the object is online
+local function kind_ok(kind, obj)
+	if kind == "npc" then return obj ~= nil and ((IsStalker and IsStalker(obj)) or (IsMonster and IsMonster(obj))) and true or false end
+	if kind == "stalker" then return obj ~= nil and IsStalker and IsStalker(obj) and true or false end
+	return true
+end
+
+local function object_here(id)
+	if type(id) ~= "number" then return nil end
+	return level.object_by_id(P().to_local(id))
+end
+
+-- Ids as one short text: "36870-36879", "36870,36872" (the first 40 at most)
+function ids_text(ids)
+	if type(ids) ~= "table" or #ids == 0 then return "none" end
+	local out, i, n = {}, 1, #ids
+	while i <= n and #out < 40 do
+		local j = i
+		while j < n and ids[j + 1] == ids[j] + 1 do j = j + 1 end
+		out[#out + 1] = j > i and (tostring(ids[i]) .. "-" .. tostring(ids[j])) or tostring(ids[i])
+		i = j + 1
+	end
+	if i <= n then out[#out + 1] = "..." end
+	return table.concat(out, ",")
+end
+
+local function role_name()
+	if coop_mode.decides_world() then return "the world server" end
+	if coop_mode.leads_here() then return "a map server" end
+	return "this process"
+end
+
+-- Live 2026-11-08 (10 medkits asked on a map server's level, 20 in the client's inventory): what a spawn made, on the machine
+-- that made it, with the request's number on the world server (rid) - one line per run, so a repeat shows who made how many.
+local function log_made(ctx, id, rid)
+	local made = ctx.made
+	if type(made) ~= "table" then return end
+	local a = ctx.a or {}
+	log("%s rid %s for %s (peer %s, character %s): %s x%s at %s, %d made by %s: ids %s", tostring(id), tostring(rid or "-"),
+		tostring(ctx.by), tostring(ctx.peer), tostring(ctx.pl and ctx.pl.character), tostring(a.sec), tostring(a.n or 1),
+		tostring(a.at), #made, role_name(), ids_text(made))
+end
+
+-- -> ok, result | false, code[, why]
+function execute(c, id, a, peer, by, rid)
+	local pl = peer ~= nil and P().player(peer) or nil
+	local ctx = { a = a, peer = peer, pl = pl, by = by }
+	if c.args.t then
+		ctx.obj = object_here(a.t)
+		if c.target then
+			if c.target ~= "object" and not ctx.obj then return false, "bad_target" end
+			if not kind_ok(c.target, ctx.obj) then return false, "bad_target" end
+		end
+	end
+	if c.args.t2 then
+		ctx.obj2 = a.t2 and object_here(a.t2) or (pl and pl.object())
+	end
+	local ok, r1, r2, r3 = pcall(c.run, ctx)
+	pcall(log_made, ctx, id, rid) -- what a spawn made goes to the log even when it failed later
+	if not ok then
+		P().report("debug", "command " .. id, r1)
+		return false, "failed"
+	end
+	return result_of(r1, r2, r3)
+end
+
+local function line_of(r)
+	if type(r) == "table" then return tostring(r.msg or "") end
+	return tostring(r)
+end
+
+-------------------------------------------------------------------------------
+-- Where a command runs (B.6) and the checks before (B.5 steps 4-6)
+-------------------------------------------------------------------------------
+-- A dispatcher can return nil for a smart that should be handled here (offline).
+local function level_dispatch(kind)
+	if kind ~= "smart" then return false, "other_level" end
+end
+
+function set_level_dispatch(fn)
+	level_dispatch = fn
+end
+
+-- -> ok, result | false, code
+-- peer: the player it is for (nil: none); requester: who asked (peer, or nil for the console); by: his name for the log
+local function dispatch(c, id, a, peer, requester, by)
+	local pl = peer ~= nil and P().player(peer) or nil
+	local at_smart = a.at == "smart"
+	if c.player and not at_smart and not pl then return false, "no_player" end
+	if c.standing and pl and not pl.standing then return false, "not_standing" end
+
+	-- the target: it exists, it is no player, no ghost, not id 0
+	if c.target then
+		local t = a.t
+		local P_ = P()
+		if t == 0 or P_.is_player_id(P_.to_local(t)) then return false, "player_target" end
+		if not (object_here(t) or alife_object(t)) then return false, "bad_target" end
+	end
+
+	local where = c.where
+	if where == "ws" then return execute(c, id, a, peer, by) end
+
+	if where == "target_level" then
+		local far = coop_mode.far()
+		local lid = call(far.level_of_id, a.t)
+		if lid == nil then return execute(c, id, a, peer, by) end
+		if c.far then
+			-- Kill and release use the far order, which falls back to the record.
+			if not far.order(a.t, c.far) then return false, "failed" end
+			return true, { msg = fmt("%s %s ordered", id, tostring(a.t)) }
+		end
+		return level_dispatch("target", lid, id, a, peer, requester, by)
+	end
+
+	-- player_level
+	if at_smart then
+		local smrt = R().smart_by_name(a.sm)
+		local se_smart = smrt and alife_object(smrt.id)
+		if not se_smart then return false, "bad_args" end
+		local ok, r = level_dispatch("smart", se_smart, id, a, peer, requester, by)
+		if ok ~= nil then return ok, r end
+		return execute(c, id, a, peer, by)
+	end
+	if id == "tp_to_player" then
+		local other = P().player(a.p)
+		if not other then return false, "no_player" end
+		if other.level ~= pl.level then return false, "other_level" end
+	end
+	if pl.here then return execute(c, id, a, peer, by) end
+	return level_dispatch("player", peer, id, a, peer, requester, by)
+end
+
+-- the end of a request: log and the announcement
+local function finish(id, by, ok, r, code)
+	if ok and r ~= "forwarded" then
+		local c = R().get(id)
+		if c and c.class ~= "view" then announce(by, id, line_of(r)) end
+	elseif not ok then
+		log("%s from %s refused: %s%s", id, tostring(by), tostring(r), code and (" (" .. tostring(code) .. ")") or "")
+	end
+end
+
+-------------------------------------------------------------------------------
+-- Requests of the players (B.5)
+-------------------------------------------------------------------------------
+local function refuse_request(class, from, code)
+	coop_trust.pass("debug_request", false, "%s request from peer %s refused: %s", class, tostring(from), code)
+	return false, code
+end
+
+-- -> ok, result (coop.sync answer)
+function serve(class, from, args)
+	if type(args) ~= "table" then return refuse_request(class, from, "bad_args") end
+	if class ~= "view" and not debug_on() then return refuse_request(class, from, "debug_off") end
+	if tonumber(args.v) ~= R().VERSION then return refuse_request(class, from, "old_client") end
+	local id = args.cmd
+	local c = R().get(id)
+	if not c or c.class ~= class then return refuse_request(class, from, "unknown_cmd") end
+	if type(from) ~= "number" or from < 0 or from > LAST_PLAYER_PEER or from % 1 ~= 0 then
+		return refuse_request(class, from, "no_player")
+	end
+	local pl = P().player(from)
+	if not pl then return refuse_request(class, from, "no_player") end
+	local ok, a = R().validate(id, args)
+	if not ok then return refuse_request(class, from, a) end
+	local by = pl.nick or ("#" .. tostring(from))
+	local res_ok, r, code = dispatch(c, id, a, from, from, by)
+	-- the command ran (or was refused) already: a broken log or announcement must not turn its answer into "handler error"
+	local fin_ok, fin_err = pcall(finish, id, by, res_ok, r, code)
+	if not fin_ok then P().report("debug", "announce " .. tostring(id), fin_err) end
+	if not res_ok then return refuse_request(class, from, tostring(r)) end
+	return true, r
+end
+
+local function install_handlers()
+	local sync = api and api.sync
+	if not (sync and sync.handler) then return end
+	-- Native sync registration checks authority even before the Lua mode layer has started.
+	for class, h in pairs(HANDLERS) do
+		local ok, why = sync.handler(h.name, function(peer, args) return serve(class, peer, args) end)
+		if ok then
+			if sync.limit then sync.limit(h.name, h.burst, h.per_sec) end
+		elseif why ~= "host only" then
+			log("! %s: no handler (%s)", h.name, tostring(why))
+		end
+	end
+end
+
+-------------------------------------------------------------------------------
+-- The server console: coop_dbg <cmd> [@player] [key=value ...] (B.7)
+-------------------------------------------------------------------------------
+-- bare words of a command, in order (the stock's "surge start", "info give x")
+local POSITIONAL = {
+	surge = { "on" }, psi = { "on" }, respawns = { "on" }, god = { "on" }, ammo = { "on" }, invis = { "on" },
+	info = { "k", "i" }, unlock_ency = { "what" }, weather = { "w" }, level = { "name" }, money = { "a" }, help = { "cmd" },
+	time_factor = { "f" }, test_squad = { "n" }, kill = { "t" }, release = { "t" }, wound = { "t" }, obj_info = { "t" },
+}
+
+local function tokens(s)
+	local out, i, n = {}, 1, #s
+	while i <= n do
+		local ch = s:sub(i, i)
+		if ch:match("%s") then
+			i = i + 1
+		else
+			local buf = {}
+			while i <= n and not s:sub(i, i):match("%s") do
+				local c = s:sub(i, i)
+				if c == '"' then
+					local j = s:find('"', i + 1, true)
+					if not j then return nil, "an open quote" end
+					buf[#buf + 1] = s:sub(i + 1, j - 1)
+					i = j + 1
+				else
+					buf[#buf + 1] = c
+					i = i + 1
+				end
+			end
+			out[#out + 1] = table.concat(buf)
+		end
+	end
+	return out
+end
+
+-- -> { cmd, player = "@x" | nil, args = { key = string } } | nil, why
+function parse(line)
+	if type(line) ~= "string" then return nil, "no command" end
+	line = line:gsub("^%s+", ""):gsub("%s+$", "")
+	local cmd, rest = line:match("^(%S+)%s*(.*)$")
+	if not cmd then return nil, "no command" end
+	cmd = cmd:lower()
+	if cmd == "lua" then return { cmd = cmd, args = { code = rest } } end
+	local list, why = tokens(rest)
+	if not list then return nil, why end
+	local out = { cmd = cmd, args = {} }
+	local pos, next_pos = POSITIONAL[cmd] or {}, 1
+	for _, tok in ipairs(list) do
+		local k, v = tok:match("^([%w_]+)=(.*)$")
+		if k then
+			out.args[k:lower()] = v
+		elseif tok:sub(1, 1) == "@" then
+			out.player = tok
+		elseif pos[next_pos] then
+			out.args[pos[next_pos]] = tok
+			next_pos = next_pos + 1
+		else
+			return nil, "what is '" .. tok .. "'?"
+		end
+	end
+	return out
+end
+
+local function help_text(which)
+	local reg = R()
+	if which and which ~= "" then
+		return reg.help(which) or ("coop_dbg: unknown_cmd " .. tostring(which))
+	end
+	local lines = { "coop_dbg <command> [@player] [key=value ...]; coop_dbg help <command>" }
+	for _, class in ipairs({ "world", "self", "spawn", "target", "view", "operator" }) do
+		lines[#lines + 1] = class .. ": " .. table.concat(reg.list(class), " ")
+	end
+	return table.concat(lines, "\n")
+end
+
+-- the class of a command word in any letter case ("LUA" is "lua"), nil for no such command
+local function class_of(word)
+	if type(word) ~= "string" then return nil end
+	local c = R().get(word:lower())
+	return c and c.class or nil
+end
+
+-- op: nil for the server's console; { peer, nick } for the operator of a world server (plan 2026-11-12 §2.3): his peer is the
+-- requester and, without @player, the player a personal command is for
+local function run_console(line, op)
+	local p, why = parse(line)
+	if not p then return "coop_dbg: " .. tostring(why) end
+	if p.cmd == "help" then return help_text(p.args.cmd) end
+	if not (api and api.is_active() and coop_mode.decides_world()) then return "coop_dbg: the world server's console only" end
+	if not debug_on() then return "coop_dbg: debug_off (coop_debug on first)" end
+	local c = R().get(p.cmd)
+	if not c then return "coop_dbg: unknown_cmd " .. p.cmd end
+	-- The operator of a world server never runs the server console's own commands (class "operator": Lua on the server's PC). Checked
+	-- here too, on the parse that dispatches: whatever the engine's parse and the line's first word made of it (run_operator).
+	if op and c.class == "operator" then
+		log("! operator #%s: coop_dbg %s refused (the server's console only)", tostring(op.peer), tostring(p.cmd))
+		return fmt("coop_dbg %s: refused, the world server's own console only", tostring(p.cmd))
+	end
+	local peer
+	if op then peer = op.peer end
+	if p.player then
+		local pl = P().player_by_name(p.player)
+		if not pl then return fmt("coop_dbg %s: no_player %s", p.cmd, p.player) end
+		peer = pl.peer
+	end
+	-- @nick as a value of a player key (tp_to_player p=@Alice)
+	for k, v in pairs(p.args) do
+		if c.args[k] and c.args[k].kind == "peer" and type(v) == "string" and v:sub(1, 1) == "@" then
+			local other = P().player_by_name(v)
+			if not other then return fmt("coop_dbg %s: no_player %s", p.cmd, v) end
+			p.args[k] = other.peer
+		end
+	end
+	local ok, a, bad = R().validate(p.cmd, p.args)
+	if not ok then return fmt("coop_dbg %s: %s%s", p.cmd, tostring(a), bad and (" (" .. tostring(bad) .. ")") or "") end
+	local by = op and op.nick or "console"
+	local res_ok, r, code = dispatch(c, p.cmd, a, peer, op and op.peer or nil, by)
+	finish(p.cmd, by, res_ok, r, code)
+	if not res_ok then
+		return fmt("coop_dbg %s: %s%s", p.cmd, tostring(r), code and (" (" .. tostring(code) .. ")") or "")
+	end
+	if r == "forwarded" then return fmt("coop_dbg %s: forwarded to a map server", p.cmd) end
+	return fmt("coop_dbg %s: %s", p.cmd, line_of(r))
+end
+
+-- the engine's coop_dbg console command (call_module): the answer goes to the log and the dedicated window
+function console(line)
+	local ok, out = pcall(run_console, line)
+	if not ok then out = "coop_dbg: error " .. tostring(out) end
+	for l in tostring(out):gmatch("[^\n]+") do say(l) end
+	return out
+end
+
+local function run_operator(line, parsed, peer)
+	-- the class "operator" (Lua on the server's PC) is the server console's own: refused before anything is parsed or run, by the
+	-- engine's parse and by the line's own first word, in any letter case
+	local first = type(line) == "string" and line:match("^%s*(%S+)") or nil
+	local word = type(parsed) == "table" and parsed.cmd or nil
+	if class_of(word) == "operator" or class_of(first) == "operator" then
+		local cmd = tostring(word or first):lower()
+		log("! operator #%s: coop_dbg %s refused (the server's console only)", tostring(peer), cmd)
+		return fmt("coop_dbg %s: refused, the world server's own console only", cmd)
+	end
+	peer = tonumber(peer)
+	local pl = peer and P().player(peer)
+	if not pl then return fmt("coop_dbg: no_player #%s (the operator is no player of this world)", tostring(peer)) end
+	return run_console(line, { peer = peer, nick = pl.nick or ("#" .. tostring(peer)) })
+end
+
+-- the engine's coop_dbg of the operator of a world server (coop_debug.cpp operator_dbg; plan 2026-11-12 §2.3): line and parsed as
+-- console() gets them, peer the operator's. What is said here goes back to him (the engine catches coop.debug.say of this call).
+function operator_console(line, parsed, peer)
+	local ok, out = pcall(run_operator, line, parsed, peer)
+	if not ok then out = "coop_dbg: error " .. tostring(out) end
+	for l in tostring(out):gmatch("[^\n]+") do say(l) end
+	return out
+end
+
+-------------------------------------------------------------------------------
+-- Debug on marks the world (owner decision 1, as the stock -dbg does: S/game_statistics.script 248)
+-------------------------------------------------------------------------------
+local function mark_world(on)
+	if not (api.is_active() and coop_mode.decides_world() and (on or debug_on())) then return end
+	local ok, err = pcall(function()
+		if not has_alife_info(DEBUG_INFO) then
+			give_info(DEBUG_INFO)
+			log("the world is marked %s: server debug is on", DEBUG_INFO)
+		end
+	end)
+	if not ok then P().report("debug", "mark the world", err) end
+end
+
+local function on_debug_changed(on, source)
+	if on == true or on == 1 then mark_world(true) end
+end
+
+local function on_first_update()
+	mark_world()
+	-- respawns switched off by debug stay off in this save (alife_storage_manager state); the override is gone with the old Lua
+	if api.is_active() and coop_mode.decides_world() then
+		pcall(function()
+			local s = alife_storage_manager.get_state()
+			if s and s.stop_respawns then R().respawns_hook() end
+		end)
+	end
+end
+
+-------------------------------------------------------------------------------
+function on_game_start()
+	if not api then return end
+	local m = cmain()
+	if m and m.add_event_handler then
+		m.add_event_handler(EV_SAY, on_say)
+	end
+	RegisterScriptCallback("coop_debug_changed", on_debug_changed)
+	RegisterScriptCallback("actor_on_first_update", on_first_update)
+	install_handlers()
+end

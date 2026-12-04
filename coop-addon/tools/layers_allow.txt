@@ -1,0 +1,265 @@
+# ceiling: 273
+# Today's violations of the layer rules (tools/check_layers.py, docs/MODES.md section 5).
+# rule|path|code of the line, comments dropped, white space collapsed|count. The ceiling only goes down:
+# a migration step deletes lines here and lowers the ceiling in the same commit (python -I tools\check_layers.py
+# --write-allow). Any change to a file listed here is an Ядро change (critique H9, tools/check_gates.py).
+L1|engine/src/xrCoop/coop_newchar.h|constexpr bool point_usable(bool valid, bool on_host_level, bool own_levels = kOwnLevels)|1
+L1|engine/src/xrCoop/coop_newchar.h|return valid && (on_host_level || own_levels);|1
+L1|engine/src/xrGame/coop/coop_ai.cpp|bool ghost(const CObject* obj) { return obj && ghost_actor() && obj == static_cast<const CObject*>(g_actor); }|1
+L1|engine/src/xrGame/coop/coop_ai.cpp|if (!ghost_actor() && g_actor && g_actor->g_Alive() && !g_actor->getDestroy() && !player_down(g_actor) && !debug_unseen(g_actor))|1
+L1|engine/src/xrGame/coop/coop_ai.cpp|if (!ghost_actor() && g_actor && g_actor->g_Alive() && !g_actor->getDestroy() && !player_down(g_actor) &&|1
+L1|engine/src/xrGame/coop/coop_alife.cpp|float best = (actor && !ghost_actor()) ? actor->o_Position.distance_to(pos) : flt_max;|1
+L1|engine/src/xrGame/coop/coop_alife.cpp|if (g_coop_dedicated && e == ai().alife().graph().actor())|1
+L1|engine/src/xrGame/coop/coop_autosave.cpp|const char* world_server_level_change_name() { return g_coop_dedicated ? kTempStem : nullptr; }|1
+L1|engine/src/xrGame/coop/coop_checkpoints.cpp|if (!checkpoint::rides_with_host(levels::split(), join::host_soft_stays(peer), levels::level_of_player(peer), target))|1
+L1|engine/src/xrGame/coop/coop_console.cpp|dedicated::register_console();|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|::Msg("[coop] levels: split %s | this level %u, players on it %u, this process %s", split() ? "on" : "off",|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|bool game_split() { return dedicated::on(); }|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|bool host_character_elsewhere(u16 character)|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|bool leads_my_level() { return is_map_server(); }|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|bool on_host_level(PeerId peer)|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|bool split()|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|const MoveVerdict verdict = decide_move(gate, new_server, mapserver::host_slots(), host_map_cap(peer), stop);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|const PeerId bridge = arg_whole(L, 1, double(kMaxPeerSlots - 1), peer) && mgr().is_host() && !on_host_level(PeerId(peer)) ?|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|const bool new_server = !mapserver::host_serves(target);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|const bool stays = mapserver::host_can_serve(level, host_map_cap(peer), peer);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|const bool told = arg_whole(L, 1, double(kMaxPeerSlots - 1), peer) && mgr().is_host() && body_facts(join::proxy_of_peer(PeerId(peer)), facts);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|for (const PeerId bridge : mapserver::host_bridges())|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|g.host_split = game_split();|2
+L1|engine/src/xrGame/coop/coop_levels.cpp|g_coop_map_servers_rev = 1;|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|g_coop_mapserver_linger = int(kDefaultLingerMs / 1000);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|g_coop_mapserver_linger);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|g_coop_max_map_servers = int(kDefaultMaxMapServers);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|g_coop_max_map_servers);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|host_map_cap(), host_map_players_now(), g_coop_max_map_servers, u32(mapserver::kMaxBridges), g_coop_mapserver_linger,|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|if (!mgr().is_host() || !split() || character == 0)|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|if (!mgr().is_host() || !split() || level == wire::kNoLevel)|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|if (!mgr().is_host() || !split() || peer == kHostPeer)|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|if (!mgr().is_host() || !split())|2
+L1|engine/src/xrGame/coop/coop_levels.cpp|if (!split())|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|if (g_coop_map_servers_rev >= 1)|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|if (g_coop_mapserver_linger == 60)|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|if (g_coop_max_map_servers == 3)|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|if (mgr().is_host() && split())|2
+L1|engine/src/xrGame/coop/coop_levels.cpp|if (split())|2
+L1|engine/src/xrGame/coop/coop_levels.cpp|int g_coop_map_servers_rev = 0;|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|int g_coop_mapserver_linger = int(kDefaultLingerMs / 1000);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|int g_coop_max_map_servers = int(kDefaultMaxMapServers);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|lua_pushboolean(L, !arg_whole(L, 1, double(kMaxPeerSlots - 1), peer) || on_host_level(PeerId(peer)));|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|lua_pushboolean(L, dedicated::new_world());|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|lua_pushboolean(L, dedicated::on());|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|lua_pushboolean(L, split());|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|lua_pushnumber(L, lua_Number(mapserver::level_of_bridge(bridge)));|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|mapserver::bridge_of(level_of_player(PeerId(peer))) :|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|mapserver::host_frame();|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|mapserver::host_stop_for_room(stop, target, peer);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|mapserver::host_world_replaced(join::host_world_epoch());|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|mapserver::print_status();|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|mapserver::reset();|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|mapserver::server_frame();|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|mapserver::server_on_map(g.view);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|mgr().is_host() ? "hosts" : (leads_my_level() ? "is a map server" : "mirrors"));|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|return level_passes(type, split(), on_host_level(peer));|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|return map_server_cap(players, u32(_max(0, g_coop_max_map_servers)));|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|return mgr().is_host() ? g.host_split : game_split();|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|return peer != kInvalidPeer && !on_host_level(peer);|1
+L1|engine/src/xrGame/coop/coop_levels.cpp|row.state = u8(mapserver::host_state_of(level));|1
+L1|engine/src/xrGame/coop/coop_levels.h|bool body_facts(u16 proxy, BodyFacts& out);|1
+L1|engine/src/xrGame/coop/coop_levels.h|bool host_character_elsewhere(u16 character);|1
+L1|engine/src/xrGame/coop/coop_levels.h|bool leads_my_level();|1
+L1|engine/src/xrGame/coop/coop_levels.h|bool on_host_level(PeerId peer);|1
+L1|engine/src/xrGame/coop/coop_levels.h|bool split();|1
+L1|engine/src/xrGame/coop/coop_levels.h|extern int g_coop_mapserver_linger;|1
+L1|engine/src/xrGame/coop/coop_levels.h|extern int g_coop_max_map_servers;|1
+L1|engine/src/xrGame/coop/coop_manager.cpp|if (cmd_param("-coop_host", v))|1
+L1|engine/src/xrGame/coop/coop_manager.cpp|return Core.Params && (strstr(Core.Params, "-coop_host") || strstr(Core.Params, "-coop_connect"));|1
+L1|engine/src/xrGame/coop/coop_manager.h|bool is_host() const { return has_role(ProcessRole::WorldServer); }|1
+L1|engine/src/xrGame/coop/coop_manager.h|extern ENGINE_API bool g_coop_dedicated;|1
+L1|engine/src/xrGame/coop/coop_manager.h|inline bool ghost_actor() { return is_map_server() || g_coop_dedicated; }|1
+L1|engine/src/xrGame/coop/coop_manager.h|inline bool is_map_authority() { return mgr().has_role(ProcessRole::MapAuthority); }|1
+L1|engine/src/xrGame/coop/coop_manager.h|inline bool is_map_server() { return mgr().has_role(ProcessRole::MapServer); }|1
+L1|engine/src/xrGame/coop/coop_manager.h|inline bool is_world_server() { return mgr().has_role(ProcessRole::WorldServer); }|1
+L1|engine/src/xrGame/coop/coop_script.cpp|const bool to_map_server = host && target > 0 && mapserver::is_bridge(PeerId(target));|1
+L1|engine/src/xrGame/coop/coop_script.cpp|else if (mgr().session().peer(PeerId(o.target)) || mapserver::is_bridge(PeerId(o.target)))|1
+L1|engine/src/xrGame/coop/coop_script.cpp|if (t < -1 || (t > lua_Number(kMaxPlayers) && !mapserver::is_bridge(PeerId(t))))|1
+L1|engine/src/xrGame/coop/coop_script.cpp|lua_pushboolean(L, levels::split() && id != self && level != levels::my_level());|1
+L1|engine/src/xrGame/coop/coop_survival.cpp|if (victim && ghost_actor() && smart_cast<CActor*>(victim) == g_actor)|1
+L1|engine/src/xrGame/coop/coop_sync_api.cpp|if (bound && !sn::cast_reaches(level, levels::level_of_player(p.id), levels::on_host_level(p.id)))|1
+L1|gamedata/scripts/coop_economy_core.script|if not (is_host() and type(l) == "table" and type(l.map_servers) == "function") then return out end|1
+L1|gamedata/scripts/coop_economy_core.script|local l = api and api.levels|1
+L1|gamedata/scripts/coop_economy_core.script|local ok, list = pcall(l.map_servers)|1
+L1|gamedata/scripts/coop_encounters.script|for _, ms in ipairs(l.map_servers()) do|1
+L1|gamedata/scripts/coop_encounters.script|if not (l and l.split and l.split() == true and l.map_servers) then return nil end|1
+L1|gamedata/scripts/coop_mods_core.script|for _, ms in ipairs(l.map_servers()) do|1
+L1|gamedata/scripts/coop_mods_core.script|function is_bridge(peer)|1
+L1|gamedata/scripts/coop_mods_core.script|if not (l and l.map_servers and is_world_server()) then return false end|1
+L1|gamedata/scripts/coop_mods_core.script|local l = api and api.levels|1
+L1|gamedata/scripts/coop_mods_nta.script|local id = split and C().engine().levels.level_of_player(p.peer)|1
+L1|gamedata/scripts/coop_npc_players.script|function actor_is_nobody()|1
+L1|gamedata/scripts/coop_npc_players.script|function is_map_server()|1
+L1|gamedata/scripts/coop_quests_core.script|for _, it in ipairs(api.levels.carried(self[4])) do|1
+L1|gamedata/scripts/coop_quests_core.script|function is_map_server() return active() and api.is_map_server ~= nil and api.is_map_server() == true end|1
+L1|gamedata/scripts/coop_quests_core.script|local bridge = l and l.split and l.split() == true and l.bridge_of_player and l.bridge_of_player(from)|1
+L1|gamedata/scripts/coop_quests_core.script|local l = api.levels|1
+L1|gamedata/scripts/coop_reward_group.script|if api and api.is_dedicated and api.is_dedicated() then host_out = true end|1
+L2|engine/src/xrGame/coop/coop_levels.cpp|const PeerId bridge = arg_whole(L, 1, double(kMaxPeerSlots - 1), peer) && mgr().is_host() && !on_host_level(PeerId(peer)) ?|1
+L2|engine/src/xrGame/coop/coop_levels.cpp|const bool told = arg_whole(L, 1, double(kMaxPeerSlots - 1), peer) && mgr().is_host() && body_facts(join::proxy_of_peer(PeerId(peer)), facts);|1
+L2|engine/src/xrGame/coop/coop_levels.cpp|if (!mgr().is_host() || !split() || character == 0)|1
+L2|engine/src/xrGame/coop/coop_levels.cpp|if (!mgr().is_host() || !split() || level == wire::kNoLevel)|1
+L2|engine/src/xrGame/coop/coop_levels.cpp|if (!mgr().is_host() || !split() || peer == kHostPeer)|1
+L2|engine/src/xrGame/coop/coop_levels.cpp|if (!mgr().is_host() || !split())|2
+L2|engine/src/xrGame/coop/coop_levels.cpp|if (mgr().is_host() && split())|2
+L2|engine/src/xrGame/coop/coop_levels.cpp|if (mgr().is_host())|2
+L2|engine/src/xrGame/coop/coop_levels.cpp|mgr().is_host() ? "hosts" : (leads_my_level() ? "is a map server" : "mirrors"));|1
+L2|engine/src/xrGame/coop/coop_levels.cpp|return mgr().is_host() ? g.host_split : game_split();|1
+L2|engine/src/xrGame/coop/coop_manager.h|bool is_client() const { return has_role(ProcessRole::WorldClient); }|1
+L2|engine/src/xrGame/coop/coop_manager.h|bool is_host() const { return has_role(ProcessRole::WorldServer); }|1
+L2|engine/src/xrGame/coop/coop_manager.h|inline bool is_map_authority() { return mgr().has_role(ProcessRole::MapAuthority); }|1
+L2|engine/src/xrGame/coop/coop_script.cpp|bool l_is_client() { return mgr().is_client(); }|1
+L2|engine/src/xrGame/coop/coop_script.cpp|bool l_is_host() { return mgr().is_host(); }|1
+L2|engine/src/xrGame/coop/coop_script.cpp|lua_pushboolean(L, mgr().active() && world::owners_known());|1
+L2|engine/src/xrGame/coop/coop_world.cpp|bool owners_known() { return is_map_authority() || g_owners_known; }|1
+L2|gamedata/scripts/coop_client_binders.script|local role = not api and "no engine API" or api.is_host() and "host" or api.is_client() and "client" or "off"|1
+L2|gamedata/scripts/coop_economy_core.script|function is_host() return api ~= nil and api.is_active() and api.is_host() end|1
+L2|gamedata/scripts/coop_economy_core.script|if not (is_host() and type(l) == "table" and type(l.map_servers) == "function") then return out end|1
+L2|gamedata/scripts/coop_menu.script|set_control(self.invite, active and api.is_host() and type(api.steam_invite_ready) == "function" and api.steam_invite_ready() == true, true)|1
+L2|gamedata/scripts/coop_mods_core.script|function is_world_server()|1
+L2|gamedata/scripts/coop_mods_core.script|if not (l and l.map_servers and is_world_server()) then return false end|1
+L2|gamedata/scripts/coop_mods_pdata.script|if not (C().is_world_server() and type(m) == "table" and type(m[STORE]) == "table") then return end|1
+L2|gamedata/scripts/coop_npc_players.script|function is_host()|1
+L2|gamedata/scripts/coop_npc_players.script|function is_world_server()|1
+L2|gamedata/scripts/coop_quests_core.script|function is_host() return active() and api.is_host() == true end|1
+L2|gamedata/scripts/coop_testplan.script|local ready = a.is_active() and ((a.is_client() and a.is_live()) or a.is_host())|1
+L3|engine/src/xrCoop/coop_newchar.h|#include "srv/coop_world_stage.h"|1
+L3|engine/src/xrCoop/coop_reconcile.h|#include "srv/coop_level_hash.h"|1
+L3|engine/src/xrCoop/coop_reconcile.h|const uint64_t a = xfer::mix64(uint64_t(uint32_t(community)) + 0x2545F4914F6CDD1Dull);|1
+L3|engine/src/xrCoop/coop_reconcile.h|const uint64_t b = xfer::mix64(a ^ ((uint64_t(uint32_t(rank)) << 32) | uint32_t(reputation)));|1
+L3|engine/src/xrCoop/coop_reconcile.h|it = xfer::bucket_of(it->first) == bucket ? m_repairs.erase(it) : std::next(it);|1
+L3|engine/src/xrCoop/coop_reconcile.h|sum += xfer::entry_hash(entry_of(r));|1
+L3|engine/src/xrCoop/coop_reconcile.h|sum += xfer::mix64(uint64_t(id) + 0x632BE59BD9B4E019ull);|1
+L3|engine/src/xrCoop/coop_session.h|#include "coop_local_link.h"|1
+L3|engine/src/xrEngine/x_ray.cpp|#include "../xrCoop/srv/coop_dedicated_rules.h"|1
+L3|engine/src/xrEngine/x_ray.cpp|#include "../xrCoop/srv/coop_operator.h"|1
+L3|engine/src/xrEngine/x_ray.cpp|#include "../xrGame/coop/srv/coop_host_console.h"|1
+L3|engine/src/xrGame/Level.cpp|#include "xrCoop/srv/coop_operator.h"|1
+L3|engine/src/xrGame/coop/coop_alife.cpp|return levels::xfer_stock_rules(id) ? SwitchVote::Default : SwitchVote::Offline;|1
+L3|engine/src/xrGame/coop/coop_console.cpp|#include "srv/coop_dedicated.h"|1
+L3|engine/src/xrGame/coop/coop_console.cpp|dedicated::register_console();|1
+L3|engine/src/xrGame/coop/coop_console.cpp|mapserver_stats_register_console();|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|#include "srv/coop_dedicated.h"|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|#include "srv/coop_levels_map.h"|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|#include "srv/coop_mapserver.h"|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|#include "xrCoop/srv/coop_scope.h"|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|bool game_split() { return dedicated::on(); }|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|const MoveVerdict verdict = decide_move(gate, new_server, mapserver::host_slots(), host_map_cap(peer), stop);|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|const PeerId bridge = arg_whole(L, 1, double(0xfffe), id) ? holder_of(u16(id)) : kInvalidPeer;|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|const bool new_server = !mapserver::host_serves(target);|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|const bool stays = mapserver::host_can_serve(level, host_map_cap(peer), peer);|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|const bool told = arg_whole(L, 1, double(kMaxPeerSlots - 1), peer) && mgr().is_host() && body_facts(join::proxy_of_peer(PeerId(peer)), facts);|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|const std::string& bytes = logic_bytes();|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|for (const PeerId bridge : mapserver::host_bridges())|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|for (const Seat& s : map_rows::listed_seats(g.table.seats()))|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|for (u16 level : map_rows::levels_of(g.table.seats()))|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|logic_put(bytes ? bytes : "", bytes ? size : 0);|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|lua_pushboolean(L, args && recall(u16(id), ms));|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|lua_pushboolean(L, dedicated::new_world());|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|lua_pushboolean(L, dedicated::on());|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|lua_pushboolean(L, host_body_stays(u16(lua_tonumber(L, 1))));|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|lua_pushboolean(L, logic_looking());|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|lua_pushnumber(L, lua_Number(mapserver::level_of_bridge(bridge)));|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|mapserver::bridge_of(level_of_player(PeerId(peer))) :|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|mapserver::host_frame();|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|mapserver::host_stop_for_room(stop, target, peer);|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|mapserver::host_world_replaced(join::host_world_epoch());|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|mapserver::print_status();|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|mapserver::reset();|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|mapserver::server_frame();|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|mapserver::server_on_map(g.view);|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|return level_passes(type, split(), on_host_level(peer));|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|return map_server_cap(players, u32(_max(0, g_coop_max_map_servers)));|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|row.state = u8(mapserver::host_state_of(level));|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|xfer_client_frame();|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|xfer_host_frame();|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|xfer_print_status();|1
+L3|engine/src/xrGame/coop/coop_levels.cpp|xfer_reset();|2
+L3|engine/src/xrGame/coop/coop_levels.h|#include "xrCoop/srv/coop_levels_logic.h"|1
+L3|engine/src/xrGame/coop/coop_levels.h|#include "xrCoop/srv/coop_levels_wire.h"|1
+L3|engine/src/xrGame/coop/coop_manager.cpp|#include "xrCoop/srv/coop_operator.h"|1
+L3|engine/src/xrGame/coop/coop_manager.cpp|const bool own_key = address && op::loopback_literal(address) && op::find_token(Core.Params, operator_token);|1
+L3|engine/src/xrGame/coop/coop_mode.cpp|static const Layers all{{&srv::layer(), &hostplay::layer()}};|1
+L3|engine/src/xrGame/coop/coop_requests.cpp|if (!levels::online_at_server(id))|1
+L3|engine/src/xrGame/coop/coop_script.cpp|#include "xrCoop/srv/coop_mapserver_rules.h"|1
+L3|engine/src/xrGame/coop/coop_script.cpp|#include "xrCoop/srv/coop_operator.h"|1
+L3|engine/src/xrGame/coop/coop_script.cpp|const bool to_map_server = host && target > 0 && mapserver::is_bridge(PeerId(target));|1
+L3|engine/src/xrGame/coop/coop_script.cpp|else if (mgr().session().peer(PeerId(o.target)) || mapserver::is_bridge(PeerId(o.target)))|1
+L3|engine/src/xrGame/coop/coop_script.cpp|if (!op::allowed(line))|1
+L3|engine/src/xrGame/coop/coop_script.cpp|if (t < -1 || (t > lua_Number(kMaxPlayers) && !mapserver::is_bridge(PeerId(t))))|1
+L3|engine/src/xrGame/coop/coop_story.cpp|#include "xrCoop/srv/coop_ghost_rules.h"|1
+L3|engine/src/xrGame/coop/coop_survival.cpp|levels::up_stash(character, stash == death::StashOutcome::GaveUp || death::host_items_on(character) != 0);|1
+L4|engine/src/xrCoop/coop_newchar.h|constexpr bool point_usable(bool valid, bool on_host_level, bool own_levels = kOwnLevels)|1
+L4|engine/src/xrCoop/coop_session.h|bool host_plays = true;|1
+L4|engine/src/xrCoop/coop_session.h|bool host_rights = false;|1
+L4|engine/src/xrCoop/coop_session.h|bool plays = true;|1
+L4|engine/src/xrGame/coop/coop_manager.h|bool m_map_server = false;|1
+L5|engine/src/Layers/xrRenderDX10/dx10BufferUtils.cpp|desc.ByteWidth = g_coop_headless ? _min(DataSize, 16u) : DataSize;|1
+L5|engine/src/Layers/xrRenderDX10/dx10HW.cpp|if (g_coop_headless)|1
+L5|engine/src/Layers/xrRenderDX10/dx10SH_Texture.cpp|if (g_coop_headless)|1
+L5|engine/src/xrEngine/Device_Initialize.cpp|m_hWnd = CreateWindowEx(g_coop_headless ? (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) : WS_EX_TOPMOST,|1
+L5|engine/src/xrEngine/EngineAPI.cpp|if (g_coop_headless)|1
+L5|engine/src/xrEngine/IGame_Persistent.h|extern ENGINE_API bool g_coop_dedicated;|1
+L5|engine/src/xrEngine/IGame_Persistent.h|extern ENGINE_API bool g_coop_headless;|1
+L5|engine/src/xrEngine/Rain.cpp|if (g_coop_headless)|2
+L5|engine/src/xrEngine/device.h|extern ENGINE_API bool g_coop_headless;|1
+L5|engine/src/xrEngine/imgui_base.cpp|if (!!!Device.b_is_Active || g_coop_headless) return;|1
+L5|engine/src/xrEngine/x_ray.cpp|Core._initialize("xray", g_coop_dedicated ? coop_console::log_line : NULL, TRUE, fsgame[0] ? fsgame : NULL);|1
+L5|engine/src/xrEngine/x_ray.cpp|ENGINE_API bool g_coop_dedicated = false;|1
+L5|engine/src/xrEngine/x_ray.cpp|ENGINE_API bool g_coop_headless = false;|1
+L5|engine/src/xrEngine/x_ray.cpp|Msg("command line %s", coop::op::redact(Core.Params).c_str());|1
+L5|engine/src/xrEngine/x_ray.cpp|coop_console::open();|1
+L5|engine/src/xrEngine/x_ray.cpp|g_coop_dedicated = !map_server && coop::dedicated::has_key(command_line);|1
+L5|engine/src/xrEngine/x_ray.cpp|g_coop_headless = true;|1
+L5|engine/src/xrEngine/x_ray.cpp|if (!map_server && !g_coop_dedicated)|1
+L5|engine/src/xrEngine/x_ray.cpp|if (g_coop_dedicated)|2
+L5|engine/src/xrEngine/xr_object_list.cpp|if (!psDeviceFlags.test(rsDisableObjectsAsCrows) && !g_coop_headless)|1
+L5|engine/src/xrGame/CustomMonster.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrGame/Level.cpp|Msg("%s", coop::op::redact(Core.Params).c_str());|1
+L5|engine/src/xrGame/Level_load.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrGame/Level_load.cpp|if ((!g_dedicated_server || g_coop_headless) && !ai().get_alife() && ai().get_game_graph() && FS.exist(fn_game, "$level$", "level.game"))|1
+L5|engine/src/xrGame/Level_network_spawn.cpp|if (!g_dedicated_server || g_coop_headless)|2
+L5|engine/src/xrGame/Level_network_start_client.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrGame/Level_start.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrGame/Level_start.cpp|if (g_coop_headless)|1
+L5|engine/src/xrGame/MainMenu.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrGame/Missile.cpp|(g_dedicated_server && !g_coop_headless) ? u32(-1) : ai_location().level_vertex_id(),|1
+L5|engine/src/xrGame/RocketLauncher.cpp|l_tpTemporary->m_tNodeID = (g_dedicated_server && !g_coop_headless) ? u32(-1) : parent_rocket_launcher->ai_location().level_vertex_id();|1
+L5|engine/src/xrGame/Spectator.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrGame/UICursor.cpp|if (!g_coop_headless)|1
+L5|engine/src/xrGame/Weapon.cpp|l_pA->m_tNodeID = (g_dedicated_server && !g_coop_headless) ? u32(-1) : ai_location().level_vertex_id();|1
+L5|engine/src/xrGame/WeaponStatMgunFire.cpp|l_pA->m_tNodeID = (g_dedicated_server && !g_coop_headless) ? u32(-1) : ai_location().level_vertex_id();|1
+L5|engine/src/xrGame/alife_storage_manager.cpp|coop::levels::xfer_load(source);|1
+L5|engine/src/xrGame/alife_storage_manager.cpp|coop::levels::xfer_save(stream);|1
+L5|engine/src/xrGame/alife_update_manager.cpp|LPCSTR server_name = coop_name ? nullptr : coop::autosave::world_server_level_change_name();|1
+L5|engine/src/xrGame/artefact_activation.cpp|(g_dedicated_server && !g_coop_headless) ? u32(-1) : m_af->ai_location().level_vertex_id(),|1
+L5|engine/src/xrGame/console_commands.cpp|if (g_coop_dedicated)|1
+L5|engine/src/xrGame/game_base.cpp|if (g_dedicated_server && !g_coop_headless)|1
+L5|engine/src/xrGame/hit_memory_manager.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrGame/inventory_item.cpp|l_tpALifeDynamicObject->m_tNodeID = (g_dedicated_server && !g_coop_headless) ? u32(-1) : object().ai_location().level_vertex_id();|1
+L5|engine/src/xrGame/sound_memory_manager.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrGame/sound_memory_manager.cpp|if (coop::npc_ai::ghost(object))|1
+L5|engine/src/xrGame/ui/UIWindow_script.cpp|if ((g_dedicated_server && !g_coop_headless) || !GamePersistent().m_pUI_core)|2
+L5|engine/src/xrGame/ui_base.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrGame/visual_memory_manager.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrGame/visual_memory_manager.cpp|if (coop::npc_ai::ghost(object))|1
+L5|engine/src/xrGame/xrServer_sls_clear.cpp|coop::levels::split() ? "on" : "off", coop::levels::online_at_server(lost) ? "yes" : "no");|1
+L5|engine/src/xrGame/xrgame_dll_detach.cpp|if (!g_dedicated_server || g_coop_headless)|2
+L5|engine/src/xrServerEntities/object_factory_register.cpp|extern ENGINE_API bool g_coop_headless;|1
+L5|engine/src/xrServerEntities/object_factory_register.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L5|engine/src/xrServerEntities/object_factory_script.cpp|extern ENGINE_API bool g_coop_headless;|1
+L5|engine/src/xrServerEntities/object_factory_script.cpp|if (!g_dedicated_server || g_coop_headless)|1
+L8|engine/src/xrCoop/srv/coop_world_server_rules.h|constexpr char kSteamEnvPrefix[] = "RAYLINK_STEAM_";|1
+L8|gamedata/scripts/coop_menu.script|api.steam_invite()|1
+L8|gamedata/scripts/coop_menu.script|function UICoopMenu:OnSteamInvite()|1
+L8|gamedata/scripts/coop_menu.script|self.invite = action("btn_steam_invite", "st_coop_menu_btn_steam_invite", B.field_x)|1
+L8|gamedata/scripts/coop_menu.script|self:AddCallback("btn_steam_invite", E, self.OnSteamInvite, self)|1
+L8|gamedata/scripts/coop_menu.script|set_control(self.invite, active and api.is_host() and type(api.steam_invite_ready) == "function" and api.steam_invite_ready() == true, true)|1
+L9C|engine/src/xrGame/coop/srv/coop_host_console.cpp|coop::world_server::OutputQueue g_queue;|1

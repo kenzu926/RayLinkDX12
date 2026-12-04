@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Anomaly Coop - mods group (W4): third-party mod patches (scripts\coop_mods_*.script). -->
+<string_table>
+	<string id="st_coop_mods_hf_box_refused">
+		<text>Хост не смог открыть это хранилище.</text>
+	</string>
+	<string id="st_coop_mods_hf_empty_first">
+		<text>Сначала освободите ящик верстака, потом разбирайте его.</text>
+	</string>
+	<string id="st_coop_mods_hf_no_fuel">
+		<text>У меня нет топлива для этого.</text>
+	</string>
+	<string id="st_coop_mods_hf_syncing">
+		<text>Хранилище печки ещё синхронизируется, попробуйте снова.</text>
+	</string>
+	<string id="st_coop_guard_scope_swap">
+		<text>Кооп: эта смена прицела у клиента сейчас недоступна (только у оружия в своём рюкзаке).</text>
+	</string>
+	<string id="st_coop_guard_inspect_timeout">
+		<text>Кооп: предмет для осмотра не пришёл от хоста, осмотр отменён.</text>
+	</string>
+	<string id="st_coop_guard_failed">
+		<text>Кооп: у клиента это действие выполнить не удалось.</text>
+	</string>
+	<string id="st_coop_guard_settling">
+		<text>Кооп: подождите секунду — хост ещё списывает ингредиенты прошлого действия.</text>
+	</string>
+	<string id="st_coop_guard_stash">
+		<text>Кооп: у клиента крафт, готовка и ремонт берут предметы только из рюкзака (тайники пока недоступны).</text>
+	</string>
+	<string id="st_coop_guard_fit_wait">
+		<text>Кооп: этот обвес ещё устанавливается, дождитесь ответа хоста.</text>
+	</string>
+	<string id="st_coop_guard_fit_refused">
+		<text>Кооп: хост не принял изменение, оружие осталось прежним, обвес остался у вас.</text>
+	</string>
+	<string id="st_coop_mods_take_failed">
+		<text>Кооп: не удалось взять предмет из тела или ящика.</text>
+	</string>
+	<string id="st_coop_mods_take_none">
+		<text>Кооп: разобрать или снять обвес можно только у предмета из своего рюкзака, ящика или тела.</text>
+	</string>
+	<string id="st_coop_mods_wpo_strip_refused">
+		<text>Деталь не снята: оружие далеко или его держит кто-то другой.</text>
+	</string>
+	<string id="st_coop_mods_wpo_strip_loaded">
+		<text>Деталь не снята: сначала разрядите оружие на земле.</text>
+	</string>
+	<string id="st_coop_mods_wpo_strip_none">
+		<text>Деталь не снята: её уже нет на оружии.</text>
+	</string>
+	<string id="st_coop_mods_wpo_strip_busy">
+		<text>Деталь не снята: слишком много действий подряд, повторите.</text>
+	</string>
+</string_table>

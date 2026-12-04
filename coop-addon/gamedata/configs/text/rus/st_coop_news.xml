@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Anomaly Coop - сообщения в ленту КПК о общем журнале группы (scripts/coop_tasks.script, coop_quests_news.script, coop_quests_pda.script): задание, которое взял или завершил другой игрок, статья энциклопедии, которую открыл другой игрок. %s подставляет скрипт, первый - ник игрока. -->
+<string_table>
+	<string id="st_coop_news_task_new_by">
+		<text>%s взял задание</text>
+	</string>
+	<string id="st_coop_news_task_complete_by">
+		<text>%s выполнил задание</text>
+	</string>
+	<string id="st_coop_news_task_fail_by">
+		<text>%s провалил задание</text>
+	</string>
+	<string id="st_coop_news_task_cancel_by">
+		<text>%s отменил задание</text>
+	</string>
+	<string id="st_coop_news_article_caption">
+		<text>Энциклопедия</text>
+	</string>
+	<string id="st_coop_news_article_by">
+		<text>Новая статья: %s (открыл %s)</text>
+	</string>
+	<string id="st_coop_news_articles_many">
+		<text>Новых статей: %s (открыла группа)</text>
+	</string>
+	<string id="st_coop_news_away">
+		<text>Награды за время вашего отсутствия</text>
+	</string>
+	<string id="st_coop_news_away_tasks">
+		<text>Группа выполнила заданий: %d.</text>
+	</string>
+	<string id="st_coop_news_away_money">
+		<text>Деньги: +%d руб.</text>
+	</string>
+	<string id="st_coop_news_away_items">
+		<text>Предметы: %s.</text>
+	</string>
+	<string id="st_coop_news_away_item">
+		<text>%s x%d</text>
+	</string>
+	<string id="st_coop_news_away_more">
+		<text>И ещё предметов: %d.</text>
+	</string>
+	<string id="st_coop_news_task_lang_caption">
+		<text>Задания</text>
+	</string>
+	<string id="st_coop_news_task_lang">
+		<text>У хоста другой язык игры: тексты заданий приходят на его языке.</text>
+	</string>
+	<!-- Foreign loot (coop_loot_claim.script): the warning of a stalker who guards the body he killed, and the empty search; used when the strings of the GAMMA mod NPC Loot Claim are not installed. -->
+	<string id="st_coop_news_loot_last_1">
+		<text>Отойди от тела. Я его убил, добыча моя.</text>
+	</string>
+	<string id="st_coop_news_loot_last_2">
+		<text>Повторять не буду: не трогай мою добычу.</text>
+	</string>
+	<string id="st_coop_news_loot_last_3">
+		<text>Тронешь его вещи — пожалеешь.</text>
+	</string>
+	<string id="st_coop_news_loot_last_4">
+		<text>Назад, чужак. Я его первым достал.</text>
+	</string>
+	<string id="st_coop_news_loot_last_5">
+		<text>Руки прочь, или открою огонь.</text>
+	</string>
+	<string id="st_coop_news_loot_far">
+		<text>На этом теле не нашлось ничего полезного.</text>
+	</string>
+	<!-- Чужая добыча, сделка за тело (coop_loot_claim.script): друг разрешает взять, нейтральный убийца называет цену (%d руб., %d сек.), принимает плату или говорит, что денег не хватает. -->
+	<string id="st_coop_news_loot_friend_1">
+		<text>Бери, друг. Я не против.</text>
+	</string>
+	<string id="st_coop_news_loot_friend_2">
+		<text>Забирай, мы же свои.</text>
+	</string>
+	<string id="st_coop_news_loot_friend_3">
+		<text>Давай, бери, что нужно.</text>
+	</string>
+	<string id="st_coop_news_loot_price">
+		<text>Это моя добыча. Заплати %d руб. и забирай: нажми ещё раз в течение %d сек.</text>
+	</string>
+	<string id="st_coop_news_loot_paid">
+		<text>Приятно иметь дело. Забирай.</text>
+	</string>
+	<string id="st_coop_news_loot_poor">
+		<text>У тебя нет %d руб. Возвращайся с деньгами.</text>
+	</string>
+	<string id="st_coop_quests_npc_limit">
+		<text>У этого NPC взято максимум заданий на группу. Сдайте одно из них.</text>
+	</string>
+	<string id="st_coop_news_task_not_given">
+		<text>Задание не выдано: у хоста при его запуске произошла ошибка. Попробуйте взять его ещё раз.</text>
+	</string>
+	<string id="st_coop_faction_group_joined">
+		<text>%s вступил в группировку «%s». Вся группа теперь в ней.</text>
+	</string>
+	<string id="st_coop_faction_away">
+		<text>Пока вас не было, группа перешла в группировку «%s».</text>
+	</string>
+	<string id="st_coop_faction_by_group">
+		<text>Группировку меняет вся группа сразу: это делается у главы группировки.</text>
+	</string>
+	<string id="st_coop_faction_warning">
+		<text>Имей в виду: вместе с тобой к нам перейдут все твои товарищи — и те, кого сейчас нет рядом. Обратной дороги не будет. Решай.</text>
+	</string>
+	<string id="st_coop_faction_confirm">
+		<text>Дело сделано. Спрашиваю последний раз: ты и все твои товарищи, даже те, кого сейчас нет, переходите к нам. Уверен?</text>
+	</string>
+	<string id="st_coop_faction_yes">
+		<text>Да. Мы с вами.</text>
+	</string>
+	<string id="st_coop_faction_think">
+		<text>Мне надо ещё подумать.</text>
+	</string>
+	<string id="st_coop_faction_split_joined">
+		<text>%s вступил в группировку «%s».</text>
+	</string>
+	<string id="st_coop_scorcher_on_name">
+		<text>Голос Монолита</text>
+	</string>
+	<string id="st_coop_scorcher_on_text">
+		<text>Неверные заглушили Выжигатель. Монолит требует вернуть ему голос. Иди в лабораторию X10 и включи установку снова.</text>
+	</string>
+	<string id="st_coop_scorcher_dlg_0">
+		<text>Выжигатель молчит. Какова воля Монолита?</text>
+	</string>
+	<string id="st_coop_scorcher_dlg_1">
+		<text>Неверные дошли до сердца X10 и заглушили Щит. Монолит не прощает тишины. Спустись туда. Верни Выжигателю голос.</text>
+	</string>
+	<string id="st_coop_scorcher_dlg_2">
+		<text>Монолит ведёт меня. Я иду.</text>
+	</string>
+	<string id="st_coop_scorcher_dlg_3">
+		<text>Не сейчас.</text>
+	</string>
+	<string id="st_coop_scorcher_dlg_4">
+		<text>Иди. Монолит видит тебя.</text>
+	</string>
+	<string id="st_coop_scorcher_refused">
+		<text>Рубильник не поддаётся. Установка ещё не остыла.</text>
+	</string>
+	<string id="st_coop_scorcher_locked">
+		<text>Рубильник заклинило намертво. Больше его не сдвинуть.</text>
+	</string>
+	<string id="st_coop_news_sl_scorcher_off">
+		<text>Мозговыжигатель выключен: чужая фракция продвинула свою главную историю.</text>
+	</string>
+	<string id="st_coop_news_sl_scorcher_on">
+		<text>Мозговыжигатель снова работает: чужая фракция продвинула свою главную историю.</text>
+	</string>
+	<string id="st_coop_news_sl_mm_off">
+		<text>Чудо-машина выключена: чужая фракция продвинула свою главную историю.</text>
+	</string>
+	<string id="st_coop_news_sl_mm_on">
+		<text>Чудо-машина снова работает: чужая фракция продвинула свою главную историю.</text>
+	</string>
+	<string id="st_coop_task_only_taker_caption">
+		<text>Задание не отменено</text>
+	</string>
+	<string id="st_coop_task_only_taker">
+		<text>Отменить это задание может только %s.</text>
+	</string>
+	<string id="st_coop_task_only_taker_anon">
+		<text>Отменить это задание может только тот, кто его взял.</text>
+	</string>
+</string_table>

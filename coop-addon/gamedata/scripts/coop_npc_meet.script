@@ -1,0 +1,801 @@
+--[[
+	Anomaly Coop - NPC group (W4 "npc"): meeting and talking to NPCs for every player.
+	Port of the behaviour of xrRazom 1.4 xrr_patch_meet, xrr_patch_wounded and the NPC side of
+	xrr_wounded (own code, our event API). The talk lock itself (one talker per NPC) is coop_dialog (C++);
+	a player's own down/revive state is coop_survival (C++).
+
+	Host (stock xr_meet only ever looks at db.actor):
+	  - Greetings, hello/bye lines, "stop/hide your weapon" warnings and the close/far animations of the meet
+	    scheme react to the clients' proxies as well; the NPC faces the nearest player it is meeting.
+	    (W11) Meet condlists per player: init_meet chose the defaults by the HOST's relation; a client whose
+	    relation case differs gets the stock defaults of his own case (explicit section lines stay). Needs the
+	    NPC to see the proxy: the engine gives proxies their light (coop_ai.cpp), it was ~0 off the host's screen.
+	  - (W11) A client talking to the NPC on his machine (host talk lock, coop.talk_holder) is met "close" like
+	    the talking actor: the NPC stands still and faces him for the whole talk.
+	  - "Get out of my way" (a player standing on an NPC for 4 s) and the squad's commander threat count
+	    every player.
+	  - xr_conditions.actor_is_safemode answers for a proxy (weapon not in hands = safe).
+	  - Per client, for the NPCs near that client's character: may this player talk to it, trade with it,
+	    which use-tip and which start dialog does it show (npc.talk, sent on change and every 15 s). Answered
+	    for that player: its relation and faction, its distance, the wounded rules, task givers of the group.
+	    A client's NPCs are puppets whose own meet logic never runs, so without this a client could only talk
+	    to NPCs that were talkable at the moment it joined.
+	  - (B8) The same answer is asked by the engine when a client requests the talk lock (talk_verdict: true, or
+	    false + "hostile" | "combat" | "wounded" | "unwilling"): the host decides for the client's character, the client
+	    forces talk on for an NPC the host allowed and shows the reason of a refusal. The stock "use" rules (squad
+	    members that are not the commander, enemy factions ...) count only where the running game applies them: G.A.M.M.A.
+	    replaces process_npc_usability by "enable_talk", which the module learns from the host's own NPCs (soft.mode).
+	  - Wounded state of the NPCs near a client (npc.wnd): the help-wounded dialogs and IsWounded() read it.
+	Client:
+	  - Applies npc.talk / npc.wnd to the puppets.
+	  - Help-wounded dialog actions (dialogs.transfer_medkit, transfer_medkit_to_hip, transfer_bandage) run
+	    as stock here (the item and the relation go to the host through the engine) and ask the host to let
+	    the NPC use the medkit (npc.heal), which only the host's wound manager can do.
+	Both: xr_meet.process_npc_usability skips an NPC whose storage is gone (level change race).
+
+	Events (ids in host numbering):
+	  npc.talk  host -> client  { i = npc, t = talk, r = trade, x = tip text, d = start dialog | "" }
+	  npc.wnd   host -> client  { i = npc, s = wounded state | "nil", f = wounded_fight | "nil" }
+	  npc.heal  client -> host  { i = npc, k = "medkit" | "bandage" }
+	Stock functions wrapped: xr_meet.Cmeet_manager.update, update_state, set_start_distance;
+	xr_meet.evaluator_contact.evaluate; xr_meet.action_meet_wait.execute; xr_meet.process_npc_usability;
+	xr_conditions.actor_is_safemode; dialogs.transfer_medkit, transfer_medkit_to_hip, transfer_bandage.
+--]]
+
+local tostring, tonumber, type, pairs, ipairs, pcall, next = tostring, tonumber, type, pairs, ipairs, pcall, next
+
+local TAG = "meet"
+local P -- coop_npc_players
+
+local function log(fmt, ...) P.log(TAG, fmt, ...) end
+local function report(what, err) P.report(TAG, what, err) end
+
+local EV_TALK, EV_WND, EV_HEAL = "npc.talk", "npc.wnd", "npc.heal"
+local TALK_RADIUS = 30 -- metres: flags are kept for NPCs this close to a client's character
+local REFRESH_MS = 15000
+
+-- Stock non-enemy defaults of init_meet (a client of another faction than the host gets these).
+local DEF_USE = "{=is_wounded} false, {!is_squad_commander} false, {=actor_enemy} false, {=has_enemy} false, {=dist_to_actor_le(3)} true, false"
+local DEF_TRADE = "true"
+
+local installed = false
+local host_on = false
+local orig = {}
+local stats = { talk_out = 0, talk_in = 0, wnd_out = 0, wnd_in = 0, heal_out = 0, heal_in = 0, greet = 0,
+	seen = 0, met = 0, talks = 0, own_cfg = 0 }
+
+local function pick(who, npc, condlist)
+	if not condlist then return nil end
+	return xr_logic.pick_section_from_condlist(who, npc, condlist)
+end
+
+local function pick_num(who, npc, condlist, def)
+	return tonumber(pick(who, npc, condlist)) or def
+end
+
+-- A player's community without the "actor_" prefix of a player's character ("stalker" when it has none).
+local function player_comm(who)
+	local community = (who:character_community() or ""):gsub("^actor_", "", 1)
+	if community == "" then return "stalker" end
+	return community
+end
+
+local function enemy_for(npc, who)
+	local ok, r = pcall(function()
+		return game_relations.is_factions_enemies(player_comm(who), character_community(npc))
+			or npc:relation(who) == game_object.enemy
+	end)
+	return ok and r or false
+end
+
+-------------------------------------------------------------------------------
+-- Host: meet settings per player (W11)
+-------------------------------------------------------------------------------
+-- Stock xr_meet.init_meet picks its default condlists by "is the ACTOR an enemy of this NPC" once per section.
+-- A client whose answer differs (host bandit, client loner at a loner camp) gets the defaults of his own case;
+-- lines the meet section sets explicitly stay as they are.
+local MEET_DEFAULTS = {
+	[true] = {
+		close_distance = "0", close_anim = "nil", close_snd_distance = "0", close_snd_hello = "nil",
+		close_snd_bye = "nil", close_victim = "nil", far_distance = "0", far_anim = "nil", far_snd_distance = "0",
+		far_snd = "nil", far_victim = "nil",
+	},
+	[false] = {
+		close_distance = "{=is_wounded} 0, {!is_squad_commander} 0, {!after_first_meet !actor_friend !actor_is_safemode =actor_has_weapon} 3, 2",
+		close_anim = "{=is_wounded} nil, {!is_squad_commander} nil, {!actor_is_safemode =actor_has_weapon} nil, talk_default",
+		close_snd_distance = "{=is_wounded} 0, {!is_squad_commander} 0, 3",
+		close_snd_hello = "{=is_wounded} nil, {!is_squad_commander} nil, {=actor_enemy} nil, {!after_first_meet !actor_friend !actor_is_safemode =actor_has_weapon} meet_stop, meet_hello",
+		close_snd_bye = "nil",
+		close_victim = "{=is_wounded} nil, {!is_squad_commander} nil, actor",
+		far_distance = "{=is_wounded} 0, {!is_squad_commander} 0, {!after_first_meet !actor_friend !actor_is_safemode =actor_has_weapon} 5, 3",
+		far_anim = "{=is_wounded} nil, {!is_squad_commander} nil, {!after_first_meet !actor_friend !actor_is_safemode =actor_has_weapon} threat_na, nil",
+		far_snd_distance = "{=is_wounded} 0, {!is_squad_commander} 0, 5",
+		far_snd = "{=is_wounded} nil, {!is_squad_commander} nil, {=actor_enemy} nil, {=is_story} nil, {!after_first_meet !actor_friend !actor_is_safemode =actor_has_weapon} meet_hide_weapon, meet_wait",
+		far_victim = "{=is_wounded} nil, {!is_squad_commander} nil, actor",
+	},
+}
+local meet_cfg_cache = {} -- npc id -> { ini, section, [true] = cfg, [false] = cfg }
+
+-- As init_meet decides it for the host's actor.
+local function host_meet_enemy(npc)
+	local comm_actor = (character_community(db.actor) or ""):sub(7)
+	return game_relations.is_factions_enemies(comm_actor, character_community(npc))
+		or game_relations.get_npcs_relation(npc, db.actor) == game_object.enemy
+end
+
+-- The meet condlists for player `who` (a client's character): the NPC's own (self.a) unless the defaults differ.
+local function meet_cfg(self, npc, who)
+	local a = self.a
+	local section = a.meet_section
+	if section == nil or section == "no_meet" then return a end
+	local st = db.storage[npc:id()]
+	local ini = st and st.ini
+	if not (ini and ini.r_string_to_condlist) then return a end
+	local ok, host_enemy = pcall(host_meet_enemy, npc)
+	local mine = enemy_for(npc, who) and true or false
+	if not ok or (host_enemy and true or false) == mine then return a end
+	local id = npc:id()
+	local c = meet_cfg_cache[id]
+	if not (c and rawequal(c.ini, ini) and c.section == section) then
+		c = { ini = ini, section = section }
+		meet_cfg_cache[id] = c
+	end
+	local cfg = c[mine]
+	if not cfg then
+		cfg = setmetatable({}, { __index = a })
+		for k, def in pairs(MEET_DEFAULTS[mine]) do
+			cfg[k] = ini:r_string_to_condlist(section, k, def)
+		end
+		c[mine] = cfg
+		stats.own_cfg = stats.own_cfg + 1
+	end
+	return cfg
+end
+
+-- The client who talks to this NPC on his machine right now (host talk lock, coop_dialog), or nil.
+local function talking_player(npc)
+	local api = rawget(_G, "coop")
+	if not (api and api.talk_holder) then return nil end
+	local ok, peer = pcall(api.talk_holder, npc:id())
+	if not ok or type(peer) ~= "number" or peer == P.self_peer() then return nil end
+	local p = P.object_of_peer(peer)
+	if p and p:id() ~= 0 and p:alive() then return p end
+	return nil
+end
+
+-------------------------------------------------------------------------------
+-- Host: the meet manager meets the proxies too
+-------------------------------------------------------------------------------
+local function play(npc, who, condlist)
+	local snd = pick(who, npc, condlist)
+	if snd and snd ~= "nil" and snd ~= "" then
+		xr_sound.set_sound_play(npc:id(), snd)
+		stats.greet = stats.greet + 1
+	end
+end
+
+local function mm_update(self)
+	if not host_on then
+		self.coop_focus, self.coop_talk = nil, nil
+		return orig.mm_update(self)
+	end
+	local tg = time_global()
+	if self.__stimer and tg < self.__stimer then return end -- the stock 500 ms throttle
+	orig.mm_update(self) -- the host's own player, stock
+
+	local npc = self.npc
+	local proxies = P.others()
+	local focus_id, focus_state, focus_dist = nil, self.current_distance, math.huge
+	if focus_state and db.actor then
+		focus_id = 0
+		focus_dist = db.actor:position():distance_to(npc:position())
+	end
+	self.coop_talk = nil
+	if #proxies == 0 then
+		self.coop_focus = focus_id
+		return
+	end
+	self.coop_flags = self.coop_flags or {}
+	local in_combat = state_mgr.is_npc_in_combat(npc)
+	local npc_pos = npc:position()
+	for _, p in ipairs(proxies) do
+		local pid = p:id()
+		local fl = self.coop_flags[pid]
+		if not fl then
+			fl = {}
+			self.coop_flags[pid] = fl
+		end
+		local cfg = meet_cfg(self, npc, p)
+		local dist = npc_pos:distance_to(p:position())
+		local visible = npc:see(p)
+		if visible then
+			stats.seen = stats.seen + 1
+			if dist <= pick_num(p, npc, cfg.close_snd_distance, 0) then
+				if not fl.hello then
+					fl.hello = true
+					if not in_combat then play(npc, p, cfg.close_snd_hello) end
+				end
+			elseif dist <= pick_num(p, npc, cfg.far_snd_distance, 0) then
+				if fl.hello and not fl.bye then
+					fl.bye = true
+					if not in_combat then play(npc, p, cfg.close_snd_bye) end
+				end
+			end
+		end
+		local is_close = visible and dist <= pick_num(p, npc, cfg.close_distance, 3)
+		local is_far = visible and dist <= pick_num(p, npc, cfg.far_distance, 5)
+		-- the NPC turns to the nearest close player, else to the nearest far one
+		local rank = (is_close and 2) or (is_far and 1) or 0
+		if rank > 0 then
+			local held = (focus_state == "close" and 2) or (focus_state == "far" and 1) or 0
+			if rank > held or (rank == held and dist < focus_dist) then
+				focus_id, focus_state, focus_dist = pid, rank == 2 and "close" or "far", dist
+			end
+		elseif dist > (self.a.reset_distance or 30) then
+			fl.hello, fl.bye = false, false
+		end
+	end
+	-- W11: a client talking to this NPC on his machine holds its talk lock here. Stock meets the actor it talks
+	-- to as "close" (meet_on_talking): the NPC stands still and faces him for the whole talk.
+	local talker = talking_player(npc)
+	if talker then
+		focus_id, focus_state = talker:id(), "close"
+		self.coop_talk = true
+		stats.talks = stats.talks + 1
+	end
+	if focus_id and focus_id ~= 0 and focus_id ~= self.coop_focus then stats.met = stats.met + 1 end
+	self.current_distance = focus_state
+	self.coop_focus = focus_id
+end
+
+local function mm_update_state(self)
+	local fid = self.coop_focus
+	if not (host_on and fid and fid ~= 0) then return orig.mm_update_state(self) end
+	local focus = level.object_by_id(fid)
+	if not (focus and focus:alive()) then
+		self.coop_focus = nil
+		return orig.mm_update_state(self)
+	end
+	local npc = self.npc
+	local cfg = meet_cfg(self, npc, focus)
+	local close = self.current_distance == "close"
+	local state = pick(focus, npc, close and cfg.close_anim or cfg.far_anim)
+	if state and state ~= "nil" and state ~= "" then
+		local victim_str = pick(focus, npc, close and cfg.close_victim or cfg.far_victim)
+		-- "actor" in a meet profile is the player being met: here the proxy.
+		local victim = victim_str == "actor" and focus or get_story_object(victim_str)
+		state_mgr.set_state(npc, state, nil, nil, { look_object = victim })
+	end
+	play(npc, focus, cfg.far_snd)
+end
+
+-- Stock "already in range when the scheme starts: no greeting", per proxy.
+local function mm_set_start_distance(self)
+	orig.mm_set_start(self)
+	if not (host_on and self.npc:alive()) then return end
+	local npc = self.npc
+	local npc_pos = npc:position()
+	self.coop_flags = self.coop_flags or {}
+	for _, p in ipairs(P.others()) do
+		local pid = p:id()
+		local fl = self.coop_flags[pid] or {}
+		self.coop_flags[pid] = fl
+		local cfg = meet_cfg(self, npc, p)
+		local dist = npc_pos:distance_to(p:position())
+		local visible = npc:see(p)
+		if visible and dist <= pick_num(p, npc, cfg.close_distance, 3) then
+			fl.hello = true
+		elseif visible and dist <= pick_num(p, npc, cfg.far_distance, 5) then
+			fl.bye = true
+		elseif dist > (self.a.reset_distance or 30) then
+			fl.hello, fl.bye = false, false
+		end
+	end
+end
+
+local function any_player_seen_or_near(npc, d2)
+	local pos = npc:position()
+	for _, p in ipairs(P.everyone()) do
+		if npc:see(p) or p:position():distance_to_sqr(pos) <= d2 then return true end
+	end
+	return false
+end
+
+-- Stock evaluator with "the actor" = any player for gtfo and the commander threat.
+local function eva_evaluate(self)
+	if not host_on then return orig.eva_evaluate(self) end
+	local obj = self.object
+	if not obj:alive() or self.a.meet_set ~= true then return false end
+	if not (db.actor and db.actor:alive()) then return false end
+	self.a.meet_manager:update()
+	local st = db.storage[obj:id()]
+	if st and st.victim_surrender == 0 then return true end
+	if xr_wounded.is_wounded(obj) then return false end
+	if obj:best_enemy() ~= nil then return false end
+	local state = state_mgr.get_state(obj)
+	if state == "search_corpse" or state == "pickup_crouch" then return false end
+	local talking = obj:is_talking() or self.a.meet_manager.coop_talk == true -- W11: a client talks to it
+	if (obj:has_info("npcx_is_companion") or not get_object_story_id(obj:id())) and not talking then
+		if self.a.gtfo == true then return true end
+		local animpoint = utils_obj.get_current_action_id(obj) == xr_actions_id.animpoint_action + 1
+		if P.nearest_dist_sqr(obj:position()) < 1.5 and not animpoint then
+			self.a.dtimer = self.a.dtimer or (time_global() + 4000)
+			if time_global() > self.a.dtimer then
+				self.a.dtimer = nil
+				self.a.gtfo = true
+				return true
+			end
+		end
+	end
+	-- the squad's commander threatens (stock meet action meet_base + 1 in "threat_na"): his men join while a player is near
+	local squad = get_object_squad(obj)
+	local commander_id = squad and squad:commander_id()
+	local commander = commander_id ~= nil and commander_id ~= obj:id() and level.object_by_id(commander_id) or nil
+	local threatening = commander ~= nil and state_mgr.get_state(commander) == "threat_na"
+		and utils_obj.get_current_action_id(commander) == xr_actions_id.stohe_meet_base + 1
+	if not threatening then
+		self.a.commander_threat = nil
+	elseif any_player_seen_or_near(obj, 225) then
+		self.a.commander_threat = true
+		return true
+	end
+	return self.a.meet_manager.current_distance ~= nil
+end
+
+-- Keep the installed xr_meet action (including other mods' movement/animation changes).
+-- RayLink supplies its nearest player's identity; only its remote conversation lock is additional state.
+local function act_execute(self)
+	if not host_on then return orig.act_execute(self) end
+	local npc = self.object
+	if self.a.gtfo and self.a.can_gtfo == "true" and self.a.meet_manager.coop_talk == true then
+		action_base.execute(self)
+		utils_obj.send_to_nearest_accessible_vertex(npc, npc:level_vertex_id())
+		self.a.gtfo, self.a.vertex_id, self.a.stage = nil, nil, 0
+		return
+	end
+	local target = P.nearest(npc:position()) or db.actor
+	return P.with_identity(target, orig.act_execute, self)
+end
+
+-------------------------------------------------------------------------------
+-- Host: talk / trade flags per client, wounded state
+-------------------------------------------------------------------------------
+local cond_cache = {} -- npc id -> { ini, ms, use, trade, explicit_use, explicit_trade, text }
+
+local function meet_condlists(npc, st, a)
+	local ms = a.meet_section or "nil"
+	local ini = st.ini
+	if not ini or ms == "nil" or ms == "no_meet" then return nil end
+	local id = npc:id()
+	local c = cond_cache[id]
+	if not (c and c.ms == ms and rawequal(c.ini, ini)) then
+		local ok, built = pcall(function()
+			return {
+				ms = ms, ini = ini,
+				use = ini:r_string_to_condlist(ms, "use", DEF_USE),
+				trade = ini:r_string_to_condlist(ms, "trade_enable", DEF_TRADE),
+				explicit_use = ini:r_string_ex(ms, "use") ~= nil,
+				explicit_trade = ini:r_string_ex(ms, "trade_enable") ~= nil,
+			}
+		end)
+		c = ok and built or { ms = ms, ini = ini }
+		cond_cache[id] = c
+	end
+	return c
+end
+
+local function task_target(npc)
+	local id = npc:id()
+	local tm = task_manager and task_manager.get_task_manager and task_manager.get_task_manager()
+	if not (tm and tm.task_info) then return false end
+	for k, v in pairs(tm.task_info) do
+		if v.task_giver_id == id then return true end
+		if tasks_delivery and tasks_delivery.is_delivery_task and tasks_delivery.is_delivery_task(k) then
+			local var = load_var(db.actor, k)
+			if var and var.target_id == id then return true end
+		end
+	end
+	return false
+end
+
+-- B8 (build 10): which xr_meet rules does the running game apply?
+-- A client's puppets never run xr_meet, so the host decides for the client's character. The first W4 port copied the
+-- STOCK process_npc_usability: "use = false" switches talk off (squad members that are not the commander, enemies,
+-- NPCs with a fight or a distance over 3 m ...). G.A.M.M.A. replaced that function (its own xr_meet.script, last line
+-- "Override": npc:enable_talk()): every living, unhurt NPC talks to the host's player. So the host talked to NPCs
+-- that the client was told were mute, and F did nothing (renegade "Dimuha Knyaz", build 10).
+-- Which of the two applies is learned from the host's own NPCs: the stock function leaves talk off on an NPC whose
+-- cached `meet_manager.use` is "false"; one that is still talkable after the real function ran (it ran just before the
+-- sample) shows the use rules are not applied. soft.mode: nil = not known (the stock rules, as before), "stock" =
+-- the running game applies them, "ignored" = it does not (sticky). Samples go in windows of SOFT_WINDOW; a window
+-- with SOFT_VOTES contradictions (checked at once) switches the mode to "ignored".
+local SOFT_WINDOW, SOFT_VOTES = 12, 3
+local soft = { mode = nil, n = 0, votes = 0 }
+
+local function fighting(npc)
+	local ok, e = pcall(npc.best_enemy, npc)
+	return ok and e ~= nil
+end
+
+local function hostile_to(npc, who)
+	return npc:relation(who) == game_object.enemy
+end
+
+-- Sample for the learning above (host, right after the real process_npc_usability ran for `npc`).
+local function learn(npc)
+	if soft.mode == "ignored" then return end
+	local st = db.storage[npc:id()]
+	local mm = st and st.meet and st.meet.meet_manager
+	if not (mm and mm.use == "false") then return end -- "use" not cached yet, or a value the stock function does not act on
+	if IsWounded(npc) or character_community(npc) == "zombied" or npc:section() == "mar_smart_terrain_doc_doctor" then return end
+	if task_target(npc) then return end -- the stock function force-enables task givers
+	soft.n = soft.n + 1
+	if npc:is_talk_enabled() then soft.votes = soft.votes + 1 end
+	local decided
+	if soft.votes >= SOFT_VOTES then
+		decided = "ignored"
+	elseif soft.n >= SOFT_WINDOW then
+		decided = "stock"
+	end
+	if decided then
+		log("talk rules: the running xr_meet %s the stock use rules (%d samples, %d of them talkable against use = false)",
+			decided == "ignored" and "IGNORES" or "applies", soft.n, soft.votes)
+		soft.mode, soft.n, soft.votes = decided, 0, 0
+	end
+end
+
+-- May the NPC talk to `who`, and if not, why: false + "hostile" | "combat" | "wounded" | "unwilling".
+-- `stock_talk` is the answer of the stock rules (use line, corpse detection, task givers), `enemy` the faction/relation check.
+local function judge(npc, who, stock_talk, enemy)
+	if soft.mode == "ignored" then
+		-- the running game talks to any living, unhurt NPC: only a fight against an enemy of the player stops it
+		if fighting(npc) and hostile_to(npc, who) then return false, "combat" end
+		return true
+	end
+	if stock_talk then return true end
+	if enemy then return false, "hostile" end
+	if fighting(npc) then return false, "combat" end
+	return false, "unwilling"
+end
+
+-- Stock process_npc_usability + trade/tip of the meet manager, for player `who`. nil = leave as is.
+-- `why` (only with t = false): the reason, as judge() gives it.
+local function talk_state(npc, who)
+	local st = db.storage[npc:id()]
+	if not st then return nil end
+	if character_community(npc) == "zombied" then return { t = false, r = false, x = "", why = "unwilling" } end
+	if IsWounded(npc) then
+		local talk, why = false, "wounded"
+		if npc:relation(who) >= game_object.enemy and st.victim_surrender ~= who:id() then
+			why = "hostile"
+		else
+			talk = st.wounded and st.wounded.enable_talk and true or false
+			if talk then why = nil end
+		end
+		return { t = talk, r = false, x = talk and "character_use" or "", why = why }
+	end
+	if npc:section() == "mar_smart_terrain_doc_doctor" then return { t = true, r = true, x = "character_use" } end
+	local mm = st.meet and st.meet.meet_manager
+	if not (mm and mm.a) then return nil end
+	local a = mm.a
+	local c = meet_condlists(npc, st, a)
+	local enemy = enemy_for(npc, who)
+	local use
+	if c and c.explicit_use then
+		use = pick(who, npc, c.use)
+	elseif enemy then
+		use = "false"
+	else
+		use = pick(who, npc, c and c.use or a.use)
+	end
+	if mm.npc_is_camp_director == true then use = "false" end
+	if load_var(db.actor, "force_all_talk", false) then use = "true" end
+	local stock_talk
+	if use == "true" then
+		stock_talk = not (xr_corpse_detection.is_under_corpse_detection(npc) or xr_help_wounded.is_under_help_wounded(npc))
+	elseif use == "self" then
+		stock_talk = true
+	elseif task_target(npc) then
+		stock_talk = true
+	elseif use == "false" then
+		stock_talk = false
+	else
+		stock_talk = npc:is_talk_enabled()
+	end
+	local talk, why = judge(npc, who, stock_talk, enemy)
+	local trade
+	if c and c.explicit_trade then
+		trade = pick(who, npc, c.trade) == "true"
+	else
+		trade = not enemy and pick(who, npc, c and c.trade or a.trade_enable) == "true"
+	end
+	local text = pick(who, npc, a.use_text)
+	if not (text and text ~= "" and text ~= "nil") then text = talk and "character_use" or "" end
+	-- The stock meet manager picks meet_dialog for db.actor (xr_meet Cmeet_manager:update): the host's own actor, a map server's
+	-- ghost. The player who talks gets his own branch, as he gets his own trade and use text (testers 2026-11-13: an NPC opened
+	-- with the line of another player). A dialog a script set (xr_meet's own table, a surrender) is no branch of the condlist:
+	-- the manager's word is replaced only when it is what the condlist gives this machine's own actor.
+	local d = mm.startdialog
+	if a.meet_dialog ~= nil and db.actor and who:id() ~= db.actor:id() then
+		local his = pick(who, npc, a.meet_dialog)
+		if his ~= d and pick(db.actor, npc, a.meet_dialog) == d then d = his end
+	end
+	return { t = talk, r = trade, x = text, d = (type(d) == "string" and d ~= "nil") and d or "", why = why }
+end
+
+-- Host, called by the engine when a client asks for the talk lock (coop_dialog.cpp host_try_lock): may the character
+-- `who` (the client's proxy) talk to `npc`? true, or false + the reason ("hostile" | "combat" | "wounded" |
+-- "unwilling"). An NPC the meet logic knows nothing about, or a rule that cannot be evaluated, lets the talk through:
+-- the engine's own checks (alive, the distance, one talker) still apply, and a modded condlist must not mute an NPC.
+function talk_verdict(npc, who)
+	if not (npc and who) then return true end
+	local ok, s = pcall(talk_state, npc, who)
+	if not ok then
+		if P then report("talk verdict", s) end
+		return true
+	end
+	if s and s.t == false then return false, s.why or "unwilling" end
+	return true
+end
+
+local sent_talk = {} -- npc id -> peer -> { sig, at }
+local sent_wnd = {} -- npc id -> peer -> sig
+local next_npc = {} -- npc id -> time of its next check
+
+local function push_npc(npc)
+	local id = npc:id()
+	local tg = time_global()
+	if next_npc[id] and tg < next_npc[id] then return end
+	next_npc[id] = tg + 500
+	local lok, lerr = pcall(learn, npc) -- B8: which xr_meet rules does the running game apply
+	if not lok then report("talk rules", lerr) end
+	local pos = npc:position()
+	local r2 = TALK_RADIUS * TALK_RADIUS
+	for _, p in ipairs(P.others()) do
+		if p:position():distance_to_sqr(pos) <= r2 then
+			local peer = P.peer_of(p)
+			if peer then
+				-- A modded condlist choking on a proxy must not break the NPC's update: errors are counted.
+				local ok, s = pcall(talk_state, npc, p)
+				if not ok then
+					report("talk state " .. npc:name(), s)
+				elseif s then
+					local sig = string.format("%s|%s|%s|%s", tostring(s.t), tostring(s.r), tostring(s.x), tostring(s.d))
+					sent_talk[id] = sent_talk[id] or {}
+					local last = sent_talk[id][peer]
+					if not last or last.sig ~= sig or tg - last.at > REFRESH_MS then
+						if P.send(EV_TALK, { i = id, t = s.t, r = s.r, x = s.x, d = s.d }, peer) then
+							sent_talk[id][peer] = { sig = sig, at = tg }
+							stats.talk_out = stats.talk_out + 1
+						end
+					end
+				end
+				local wst = tostring(load_var(npc, "wounded_state"))
+				local wf = tostring(load_var(npc, "wounded_fight"))
+				local wsig = wst .. "|" .. wf
+				sent_wnd[id] = sent_wnd[id] or {}
+				if sent_wnd[id][peer] ~= wsig then
+					if P.send(EV_WND, { i = id, s = wst, f = wf }, peer) then
+						sent_wnd[id][peer] = wsig
+						stats.wnd_out = stats.wnd_out + 1
+					end
+				end
+			end
+		end
+	end
+end
+
+-- A player's avatar is no talk partner (live 2026-10-24: "[F] Talk: <a random stalker name>" on a client's character):
+-- G.A.M.M.A.'s xr_meet switches talk on for everybody, and the hint of its HUD marks follows the flag.
+local function mute_avatar(obj)
+	if obj:is_talk_enabled() then obj:disable_talk() end
+end
+
+local function process_npc_usability(npc)
+	if npc and P.is_proxy(npc) then
+		mute_avatar(npc) -- the stock meet rules do not apply to a player (and his storage may be gone)
+		return
+	end
+	if not (npc and db.storage[npc:id()]) then
+		if P.active() then return end -- storage torn down by a level change: the stock code would crash
+	end
+	orig.usability(npc)
+	if host_on and npc:alive() then push_npc(npc) end
+end
+
+local function patched_safemode(actor, npc)
+	if host_on and actor and actor:id() ~= 0 and P.is_proxy(actor) then
+		-- the player's own "weapon lowered" state (C1.9, W5); nil = unknown (older sender): the weapon in hands
+		local api = rawget(_G, "coop")
+		if api and api.player_safemode and api.peer_of_avatar then
+			local ok, peer = pcall(api.peer_of_avatar, actor:id())
+			if ok and peer then
+				local ok2, safe = pcall(api.player_safemode, peer)
+				if ok2 and safe ~= nil then return safe == true end
+			end
+		end
+		local item = actor:active_item()
+		return not (item and IsWeapon(item))
+	end
+	return orig.safemode(actor, npc)
+end
+
+-------------------------------------------------------------------------------
+-- Client: apply the host's flags; help-wounded goes to the host
+-------------------------------------------------------------------------------
+-- Live 2026-10-24: "I cannot talk to anybody on the client; the host walked up - now he can". xr_meet runs on the host for
+-- the NPCs near the host's actor only, so a far NPC's flag never came and the client had no hint and no talk. A client's
+-- NPC near him is talkable unless the host said no (host_no); the host's lock decides for this player (talk_verdict, B8).
+local host_no = {} -- local id -> true: the host sent "no talk" for this NPC
+local TALK_NEAR = 12 -- m around the client's actor
+
+local function client_talk_near()
+	local actor = db.actor
+	if not (actor and level.iterate_nearest) then return end
+	local stalker = rawget(_G, "IsStalker")
+	level.iterate_nearest(actor:position(), TALK_NEAR, function(o)
+		if o:id() ~= actor:id() and (stalker and stalker(o)) and o:alive() and not P.is_proxy(o) and not host_no[o:id()]
+			and not o:is_talk_enabled() then
+			o:enable_talk()
+		end
+	end)
+end
+
+local function client_on_talk(t)
+	if type(t.i) ~= "number" then return end
+	local npc = level.object_by_id(P.to_local(t.i))
+	if not (npc and npc:alive()) then return end
+	stats.talk_in = stats.talk_in + 1
+	if t.t == true then
+		host_no[npc:id()] = nil
+		npc:enable_talk()
+	elseif t.t == false then
+		host_no[npc:id()] = true
+		npc:disable_talk()
+	end
+	if t.r == true then npc:enable_trade() elseif t.r == false then npc:disable_trade() end
+	if type(t.x) == "string" then npc:set_tip_text(t.x) end
+	if type(t.d) == "string" then
+		local st = db.storage[npc:id()]
+		local mm = st and st.meet and st.meet.meet_manager
+		local cur = mm and mm.coop_dialog
+		if cur ~= t.d and not npc:is_talking() then
+			if t.d == "" then npc:restore_default_start_dialog() else npc:set_start_dialog(t.d) end
+			if mm then mm.coop_dialog = t.d end
+		end
+	end
+end
+
+local function client_on_wnd(t)
+	if type(t.i) ~= "number" or type(t.s) ~= "string" then return end
+	local npc = level.object_by_id(P.to_local(t.i))
+	if not npc then return end
+	stats.wnd_in = stats.wnd_in + 1
+	save_var(npc, "wounded_state", t.s ~= "nil" and t.s or nil)
+	save_var(npc, "wounded_fight", (type(t.f) == "string" and t.f ~= "nil") and t.f or nil)
+	local st = db.storage[npc:id()]
+	local wm = st and st.wounded and st.wounded.wound_manager
+	if wm then wm.state = t.s end
+end
+
+local function patch_help_wounded()
+	local d = _G["dialogs"]
+	if not d then return end
+	local function wrap(name, kind)
+		local f = d[name]
+		if type(f) ~= "function" or orig["d_" .. name] then return end
+		orig["d_" .. name] = f
+		d[name] = function(first_speaker, second_speaker, ...)
+			local r = f(first_speaker, second_speaker, ...)
+			if P.client_live() then
+				local npc = d.who_is_npc and d.who_is_npc(first_speaker, second_speaker) or second_speaker
+				if npc and npc:id() ~= 0 and P.send(EV_HEAL, { i = P.to_host(npc:id()), k = kind }, 0) then
+					stats.heal_out = stats.heal_out + 1
+				end
+			end
+			return r
+		end
+	end
+	wrap("transfer_medkit", "medkit")
+	wrap("transfer_medkit_to_hip", "medkit")
+	wrap("transfer_bandage", "bandage")
+end
+
+local function host_on_heal(t, from)
+	if type(t.i) ~= "number" then return end
+	local npc = level.object_by_id(t.i)
+	local who = P.object_of_peer(from)
+	if not (npc and npc:alive() and who) then return end
+	if npc:position():distance_to_sqr(who:position()) > 100 then return end -- 10 m: the talker stands by
+	stats.heal_in = stats.heal_in + 1
+	if t.k == "medkit" then xr_wounded.unlock_medkit(npc) end
+end
+
+-------------------------------------------------------------------------------
+-- Install, update, events
+-------------------------------------------------------------------------------
+local function install()
+	local m = _G["xr_meet"]
+	if m and m.Cmeet_manager and m.evaluator_contact and m.action_meet_wait then
+		local cm = m.Cmeet_manager
+		orig.mm_update, orig.mm_update_state, orig.mm_set_start = cm.update, cm.update_state, cm.set_start_distance
+		cm.update, cm.update_state, cm.set_start_distance = mm_update, mm_update_state, mm_set_start_distance
+		orig.eva_evaluate = m.evaluator_contact.evaluate
+		m.evaluator_contact.evaluate = eva_evaluate
+		orig.act_execute = m.action_meet_wait.execute
+		m.action_meet_wait.execute = act_execute
+		if type(m.process_npc_usability) == "function" then
+			orig.usability = m.process_npc_usability
+			m.process_npc_usability = process_npc_usability
+		end
+	else
+		log("! xr_meet classes not found: meetings stay single-player")
+	end
+	if xr_conditions and type(xr_conditions.actor_is_safemode) == "function" then
+		orig.safemode = xr_conditions.actor_is_safemode
+		xr_conditions.actor_is_safemode = patched_safemode
+	end
+	local ok, err = pcall(patch_help_wounded)
+	if not ok then report("install help-wounded", err) end
+	installed = true
+end
+
+local next_tick, next_clean = 0, 0
+
+local function actor_on_update()
+	local now = time_global()
+	if now < next_tick then return end
+	next_tick = now + 250
+	for _, obj in ipairs(P.others()) do mute_avatar(obj) end -- a client's puppets of players run no xr_meet of their own
+	if P.client_live() then client_talk_near() end
+	local was = host_on
+	host_on = installed and P.host_with_clients()
+	if was and not host_on then sent_talk, sent_wnd = {}, {} end
+	if now >= next_clean then
+		next_clean = now + 60000
+		for id in pairs(next_npc) do
+			if not level.object_by_id(id) then
+				next_npc[id], sent_talk[id], sent_wnd[id], cond_cache[id] = nil, nil, nil, nil
+			end
+		end
+		for id in pairs(meet_cfg_cache) do
+			if not level.object_by_id(id) then meet_cfg_cache[id] = nil end
+		end
+	end
+end
+
+function print_status()
+	log("installed %s | greetings for proxies %d | talk flags out %d in %d, wounded out %d in %d, help-wounded out %d in %d | errors %d",
+		tostring(installed), stats.greet, stats.talk_out, stats.talk_in, stats.wnd_out, stats.wnd_in, stats.heal_out,
+		stats.heal_in, P.error_count(TAG))
+	log("W11: proxies seen by meeting NPCs %d, meetings with a client %d, held for a client's talk %d, own meet defaults %d",
+		stats.seen, stats.met, stats.talks, stats.own_cfg)
+	log("B8: stock use rules for clients: %s (window %d samples, %d against use = false)",
+		soft.mode == "ignored" and "ignored (the running xr_meet does not apply them)"
+		or soft.mode == "stock" and "applied (the running xr_meet applies them)" or "not known yet, applied", soft.n, soft.votes)
+	-- coop_main lists the npc modules by name: the W11 combat module reports from here.
+	local combat = rawget(_G, "coop_npc_combat")
+	if combat and combat.print_status then
+		local ok, err = pcall(combat.print_status)
+		if not ok then report("combat status", err) end
+	end
+end
+
+function on_game_start()
+	P = coop_npc_players
+	if not rawget(_G, "coop") then return end
+	if not installed then
+		local ok, err = pcall(install)
+		if not ok then report("install", err) end
+	end
+	P.on(EV_TALK, client_on_talk, "client", TAG)
+	P.on(EV_WND, client_on_wnd, "client", TAG)
+	P.on(EV_HEAL, host_on_heal, "host", TAG)
+	RegisterScriptCallback("actor_on_update", actor_on_update)
+end
+
+function _set_host_on(v) host_on = v end
+function _stats() return stats end
+function _soft() return soft end
+function _client_on_talk(t) client_on_talk(t) end
+function _talk_state(npc, who) return talk_state(npc, who) end

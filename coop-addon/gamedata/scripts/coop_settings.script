@@ -1,0 +1,1430 @@
+--[[
+	Anomaly Coop - host-owned gameplay settings (R-11.3), gamedata\scripts\coop_settings.script
+
+	Gameplay options are decided by the host and pushed to every client; cosmetic options stay per player.
+	Which is which: configs\coop_settings.ltx (stock option groups listed explicitly, MCM by path rules,
+	unknown MCM options are host-owned). Covered stores:
+		o  stock options   axr_options.ltx [options]   ui_options.get / axr_main.config:r_value
+		m  MCM options     axr_options.ltx [mcm]       ui_mcm.get (Mod Configuration Menu addon)
+		g  gameplay difficulty factors   game_difficulties (kept in the save, changed from the options menu)
+		e  economy difficulty factors    game_difficulties
+		s  other values of the save's script storage that options change (trader buy condition)
+
+	Host: keeps a baseline of every host-owned value. A live client asks for it ("coop_set_req"), the host answers
+	with the full set ("coop_set", split into chunks) and broadcasts changes as deltas (on_option_change + poll).
+	Client: the host's values are an in-memory overlay. Reads of a host-owned key return the host's value; a key the
+	host has not stored reads as "not set", so both sides use the option's default. Nothing is written to the
+	client's axr_options.ltx: writes of host-owned keys are dropped, the options menus refuse such edits with a hint,
+	difficulty setters only accept the host's values. The overlay is kept in coop.stash for level loads and ends
+	with the session, after which the player's own values are back.
+
+	Wire format: coop_main.encode of a flat table
+		_t = "full" | "delta", _s = serial, _i/_n = chunk index/count (full only)
+		"<src>|<path>" = value          (src o/m: raw string as stored; g/e: number/boolean/string)
+		"x|<src>|<path>" = true         (delta: the host no longer has this key)
+
+	The host's game (game settings, docs\GAME_SETTINGS.md 3.5 and 4.3): a host with the record of its game
+	(coop_game_settings.active) in a level gets the same overlay over axr_options.ltx as a client: a game-owned key reads
+	the record's value (a key the record lacks reads the machine's value and joins the record), a write of such a key goes
+	to the record and not to the file. The playing authority can change editable catalog options from Options and MCM.
+	The game owns what the explicit host lists name ([options_host], [mcm_host], prefix or exact
+	path, the co-op rules): is_game_owned. An MCM option that is the host's only by the default rule or a word of its
+	path stays the machine's on the host (Ruling GS-1: the owner keeps the cosmetic options of the mods); a client still
+	gets every host-owned value. Outside a level the machine's values show, the note on a host page says so.
+
+	For other scripts:
+		coop_settings.owner_of(store, path) -> "host" | "player"   (store "options" / "mcm")
+		coop_settings.is_host_owned(store, path)
+		coop_settings.is_game_owned(store, path) -> bool   (store "options" / "mcm" or the source "o" / "m")
+		coop_settings.host_value(store, path) -> raw string or nil (client, host's value)
+		coop_settings.rule("economy/<id>") -> the session rule (defaults: coop_game_schema o|coop/coop_session/<id>)
+		coop_settings.read_factors(with_type) -> { g = {id = v}, e = {...}, s = {...} }   the difficulty factors in force
+		coop_settings.apply_factor_table(t, why) -> n   sets such factors through the original setters (coop_game_settings)
+--]]
+
+local api = rawget(_G, "coop") -- engine namespace, nil on an exe without co-op
+
+local string_format = string.format
+local tostring, tonumber, type, pairs, ipairs, pcall, next = tostring, tonumber, type, pairs, ipairs, pcall, next
+
+local STASH_KEY = "coop_settings"
+local client_mode = false -- this machine is a co-op client (refreshed every tick)
+local SRC_OF = { options = "o", mcm = "m" }
+local SECTION_OF = { o = "options", m = "mcm" }
+
+-- game_difficulties factor names (stock 1.5.3); keys found in the save's tables are added on top.
+local GAME_KEYS = { "type", "actor_immunities", "hit_power", "dispersion_base", "dispersion_factor",
+	"power_loss_bias", "weight", "thirst", "sleep", "radiation_day", "notify_geiger", "notify_anomaly" }
+local ECO_KEYS = { "type", "goodwill", "rewards", "repair", "upgrade", "buy", "sell", "artefact", "loots",
+	"money_loots", "stash_chance", "weapon_degradation", "battery_consumption", "random_items", "scope_chance",
+	"arty_chance", "restock", "percentage_parts", "limited_bolts", "arty_degradation", "bkpk_degradation",
+	"outfit_drops" }
+-- alife_storage_manager state values set from the options menu (ui_options functors), not in game_difficulties.
+local STORAGE_KEYS = { "trader_buy_condition_override" }
+
+-------------------------------------------------------------------------------
+-- Logging, counters, module access
+-------------------------------------------------------------------------------
+local function log(fmt, ...)
+	local ok, line = pcall(string_format, fmt, ...)
+	printf("[coop-settings] %s", ok and line or tostring(fmt))
+end
+
+local stats = {
+	full_in = 0, delta_in = 0, requests = 0, -- client
+	full_out = 0, delta_out = 0, oversize = 0, -- host
+	reads = 0, blocked_writes = 0, skipped_saves = 0, refused = 0, factor_sets = 0, errors = 0,
+	game_reads = 0, game_writes = 0, game_joined = 0, -- the host's game (coop_game_settings)
+}
+
+-- Script module by name, or nil (a missing addon such as ui_mcm is not an error).
+local function mod(name)
+	local m = rawget(_G, name)
+	if m == nil then
+		local ok, r = pcall(function() return _G[name] end) -- _G.__index loads gamedata\scripts\<name>.script
+		m = ok and r or nil
+	end
+	return type(m) == "table" and m or nil
+end
+
+local function now_ms()
+	return time_global and time_global() or 0
+end
+
+-- Short message on the HUD (no-op in menus) and in the log, at most every 1.5 s.
+local last_hint = { text = nil, at = -100000 }
+local function hint(text)
+	local t = now_ms()
+	if text == last_hint.text and t - last_hint.at < 1500 then return end
+	last_hint.text, last_hint.at = text, t
+	local am = mod("actor_menu")
+	if am and am.set_msg then pcall(am.set_msg, 1, text, 4) end
+	log("%s", text)
+end
+
+local function encode(t) return coop_main.encode(t) end
+local function decode(s) return coop_main.decode(s) end
+
+-------------------------------------------------------------------------------
+-- Classification (configs\coop_settings.ltx)
+-------------------------------------------------------------------------------
+local rules = {
+	loaded = false,
+	default = { o = "host", m = "host" },
+	exact = { o = {}, m = {} },
+	prefix_map = { o = {}, m = {} },
+	prefixes = { o = {}, m = {} }, -- { {prefix, owner}, ... } longest first, host first on equal length
+	always_player = { short = {}, long = {} },
+	host_words = { short = {}, long = {} },
+	player_words = { short = {}, long = {} },
+}
+local cfg = { poll_ms = 3000, request_ms = 10000, chunk = 12000 }
+
+-- Used when the ltx is missing; the ltx adds to and overrides these.
+local BUILTIN = {
+	options_host = { "gameplay/*", "alife/*", "video/weather/*", "coop/coop_session/*" },
+	options_player = { "video/*", "sound/*", "control/*", "other/*", "gameplay/general/player_name",
+		"gameplay/general/outfit_portrait", "gameplay/general/show_tip_reputation",
+		"alife/dynamic_news/message_duration", "coop/coop_player/*" },
+	words_always_player = { "key", "keybind", "bind", "hotkey", "mouse", "language", "debug" },
+	words_player = { "hud", "ui", "sound", "volume", "music", "color", "crosshair", "fov" },
+}
+
+local function trim(s)
+	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function section_keys(ini, sec)
+	local out = {}
+	if not ini:section_exist(sec) then return out end
+	for i = 0, ini:line_count(sec) - 1 do
+		local _, key = ini:r_line(sec, i, "", "")
+		if type(key) == "string" then
+			key = trim(key)
+			if key ~= "" then out[#out + 1] = key end
+		end
+	end
+	return out
+end
+
+local function add_rule(src, key, owner)
+	key = trim(key):lower()
+	if key == "" then return end
+	if key:sub(-1) == "*" then
+		rules.prefix_map[src][key:sub(1, -2)] = owner
+	else
+		rules.exact[src][key] = owner
+	end
+end
+
+local function add_words(set, line)
+	for w in line:gmatch("[^,%s]+") do
+		w = w:lower()
+		if #w <= 3 then
+			set.short[w] = true
+		else
+			set.long[#set.long + 1] = w
+		end
+	end
+end
+
+local function finish_prefixes()
+	for src, map in pairs(rules.prefix_map) do
+		local list = {}
+		for p, owner in pairs(map) do list[#list + 1] = { p, owner } end
+		table.sort(list, function(a, b)
+			if #a[1] ~= #b[1] then return #a[1] > #b[1] end
+			if a[2] ~= b[2] then return a[2] == "host" end
+			return a[1] < b[1]
+		end)
+		rules.prefixes[src] = list
+	end
+end
+
+local function load_rules()
+	if rules.loaded then return end
+	rules.loaded = true
+	for _, k in ipairs(BUILTIN.options_player) do add_rule("o", k, "player") end
+	for _, k in ipairs(BUILTIN.options_host) do add_rule("o", k, "host") end
+	for _, w in ipairs(BUILTIN.words_always_player) do add_words(rules.always_player, w) end
+	for _, w in ipairs(BUILTIN.words_player) do add_words(rules.player_words, w) end
+
+	local ok, ini = pcall(ini_file, "coop_settings.ltx")
+	if ok and ini and ini:section_exist("settings") then
+		local function setting(key, def)
+			if not ini:line_exist("settings", key) then return def end
+			local v = trim(tostring(ini:r_string("settings", key) or ""))
+			if v == "" then return def end
+			if type(def) == "number" then return tonumber(v) or def end
+			return v:lower()
+		end
+		rules.default.o = setting("options_default", rules.default.o) == "player" and "player" or "host"
+		rules.default.m = setting("mcm_default", rules.default.m) == "player" and "player" or "host"
+		cfg.poll_ms = math.max(500, setting("poll_ms", cfg.poll_ms))
+		cfg.request_ms = math.max(1000, setting("request_ms", cfg.request_ms))
+		cfg.chunk = math.min(15000, math.max(2000, setting("chunk_bytes", cfg.chunk)))
+		-- player sections first: on an exact duplicate the host entry wins
+		for _, src in ipairs({ "o", "m" }) do
+			local store = SECTION_OF[src]
+			for _, k in ipairs(section_keys(ini, store .. "_player")) do add_rule(src, k, "player") end
+			for _, k in ipairs(section_keys(ini, store .. "_host")) do add_rule(src, k, "host") end
+		end
+		for _, line in ipairs(section_keys(ini, "words_always_player")) do add_words(rules.always_player, line) end
+		for _, line in ipairs(section_keys(ini, "words_host")) do add_words(rules.host_words, line) end
+		for _, line in ipairs(section_keys(ini, "words_player")) do add_words(rules.player_words, line) end
+	else
+		log("! configs\\coop_settings.ltx not found: built-in rules, unknown MCM options are host-owned")
+	end
+	finish_prefixes()
+end
+
+local function has_word(path, set)
+	for tok in path:gmatch("%a+") do
+		if set.short[tok] then return true end
+		local long = set.long
+		for i = 1, #long do
+			local w = long[i]
+			if #tok >= #w and tok:sub(1, #w) == w then return true end
+		end
+	end
+	return false
+end
+
+-- -> owner, explicit. explicit = an exact path or a prefix of [<store>_host] / [<store>_player] decided it (steps 1 and 2),
+-- not a word of the path nor the store's default (steps 3 and 4).
+local function decide(src, path)
+	local p = path:lower()
+	local owner = rules.exact[src][p]
+	if owner then return owner, true end
+	local list = rules.prefixes[src]
+	for i = 1, #list do
+		local e = list[i]
+		if p:sub(1, #e[1]) == e[1] then return e[2], true end
+	end
+	if has_word(p, rules.always_player) then return "player", false end
+	if has_word(p, rules.host_words) then return "host", false end
+	if has_word(p, rules.player_words) then return "player", false end
+	return rules.default[src] or "host", false
+end
+
+local owner_cache = { o = {}, m = {} }
+local explicit_cache = { o = {}, m = {} } -- the same keys: was the owner named by a list (see decide)
+
+local function owner_src(src, path)
+	if src == "g" or src == "e" then return "host" end
+	local cache = owner_cache[src]
+	if not cache or type(path) ~= "string" then return "player" end
+	local owner = cache[path]
+	if owner == nil then
+		load_rules()
+		local ok, r, explicit = pcall(decide, src, path)
+		owner = ok and r or "host"
+		cache[path] = owner
+		explicit_cache[src][path] = ok and explicit == true
+	end
+	return owner
+end
+
+-- store: "options" (stock menu) or "mcm"
+function owner_of(store, path)
+	return owner_src(SRC_OF[store] or store, path)
+end
+
+function is_host_owned(store, path)
+	return owner_of(store, path) == "host"
+end
+
+-- What a game owns (Ruling GS-1): the host's options that an explicit host list names. A client takes every host-owned
+-- value; the host's game takes, and locks in the level, only these.
+local function game_owned(src, path)
+	if owner_src(src, path) ~= "host" then return false end
+	local e = explicit_cache[src]
+	return e ~= nil and e[path] == true
+end
+
+function is_game_owned(store, path)
+	return game_owned(SRC_OF[store] or store, path)
+end
+
+-- The host's game: scripts\coop_game_settings.script, nil when it is not installed. Its calls are plain Lua functions
+-- that do not raise; the pcall is only for a script that fails to load.
+local gs_mod, gs_tries = nil, 0
+local function gs()
+	if gs_mod == nil and gs_tries < 3 then
+		gs_tries = gs_tries + 1 -- a script that is not there is looked for a few times, not at every option read
+		gs_mod = mod("coop_game_settings")
+	end
+	return gs_mod
+end
+
+-- This host has the record of its game and is in a level: the overlay and the lock are on (coop_game_settings.locked).
+local function host_game_on()
+	if client_mode then return false end
+	local g = gs()
+	if not g then return false end
+	local ok, r = pcall(g.locked)
+	return ok and r == true
+end
+
+-- A level is loaded (not the main menu): the game's values are in force only then.
+local function in_level()
+	local lv = rawget(_G, "level")
+	if type(lv) ~= "table" or type(lv.present) ~= "function" then return false end
+	local ok, r = pcall(lv.present)
+	return ok and r == true
+end
+
+-------------------------------------------------------------------------------
+-- Host: snapshot, baseline, deltas
+-------------------------------------------------------------------------------
+local host = { last = nil, serial = 0, next_poll = 0, dirty = true }
+
+-- The save's state table (m_data of alife_storage_manager), nil when there is none.
+local function save_state_table()
+	local asm = mod("alife_storage_manager")
+	if asm and asm.get_state then
+		local ok, s = pcall(asm.get_state)
+		if ok and type(s) == "table" then return s end
+	end
+	return nil
+end
+
+local function plain(v)
+	local t = type(v)
+	return t == "number" or t == "boolean" or t == "string"
+end
+
+-- { id = value } of one family of factors. From the setters' getters (game_difficulties, the values in force), or, with
+-- from_state, straight from the save's table (before game_difficulties.on_game_load has built its own: a load_state call).
+local function factor_values(getter, keys, stored, with_type, from_state)
+	local out = {}
+	local gd = (not from_state) and mod("game_difficulties") or nil
+	if not from_state and not (gd and type(gd[getter]) == "function") then return out end
+	local seen = {}
+	local function put(k)
+		if seen[k] or (k == "type" and not with_type) then return end
+		seen[k] = true
+		local v -- false is a value (thirst, sleep...)
+		if from_state then
+			if type(stored) == "table" then v = stored[k] end
+		else
+			local ok, r = pcall(gd[getter], k)
+			if ok then v = r end
+		end
+		if plain(v) then out[k] = v end
+	end
+	for _, k in ipairs(keys) do put(k) end
+	if type(stored) == "table" then
+		for k in pairs(stored) do
+			if type(k) == "string" then put(k) end
+		end
+	end
+	return out
+end
+
+-- The difficulty and economy factors and the save's other option values in force: { g = {}, e = {}, s = {} }. The preset
+-- type is left out unless with_type (it is chosen once, with the world). state: the save's table when the getters cannot
+-- be asked yet (the migration of an old save at load_state).
+function read_factors(with_type, state)
+	local from_state = type(state) == "table"
+	local st = from_state and state or save_state_table()
+	local out = {
+		g = factor_values("get_game_factor", GAME_KEYS, st and st.diff_game, with_type, from_state),
+		e = factor_values("get_eco_factor", ECO_KEYS, st and st.diff_eco, with_type, from_state),
+		s = {},
+	}
+	if st then
+		for _, k in ipairs(STORAGE_KEYS) do
+			if plain(st[k]) then out.s[k] = st[k] end
+		end
+	end
+	return out
+end
+
+local function host_snapshot()
+	local t = {}
+	local am = mod("axr_main")
+	local config = am and am.config
+	if config then
+		for _, src in ipairs({ "o", "m" }) do
+			local ok, all = pcall(function() return config:collect_section(SECTION_OF[src]) end)
+			if ok and type(all) == "table" then
+				for k, v in pairs(all) do
+					if type(k) == "string" and owner_src(src, k) == "host" then
+						t[src .. "|" .. k] = tostring(v or "")
+					end
+				end
+			end
+		end
+	end
+	-- the host's game: the record's values stand over the file's (and bring the keys the file has none of)
+	if host_game_on() then
+		local ok, rec = pcall(gs().active)
+		if ok and type(rec) == "table" and type(rec.values) == "table" then
+			for key, raw in pairs(rec.values) do
+				local head = type(key) == "string" and key:sub(1, 2) or ""
+				if (head == "o|" or head == "m|") and type(raw) == "string" then t[key] = raw end
+			end
+		end
+	end
+	local f = read_factors(true)
+	for _, src in ipairs({ "g", "e", "s" }) do
+		for k, v in pairs(f[src]) do t[src .. "|" .. k] = v end
+	end
+	return t
+end
+
+-- Splits entries into payloads below cfg.chunk bytes (exact sizes, coop_main.encode format).
+local function encode_chunks(entries, kind, serial)
+	local keys = {}
+	for k in pairs(entries) do keys[#keys + 1] = k end
+	table.sort(keys)
+	local groups, cur, size = {}, {}, 0
+	for _, k in ipairs(keys) do
+		local one = {}
+		one[k] = entries[k]
+		local sz = #encode(one) + 1
+		if sz > cfg.chunk then
+			stats.oversize = stats.oversize + 1
+			if stats.oversize <= 5 then log("! value of %s is too long to send (%d bytes), clients keep their own", k, sz) end
+		else
+			if size + sz > cfg.chunk and size > 0 then
+				groups[#groups + 1] = cur
+				cur, size = {}, 0
+			end
+			cur[k] = entries[k]
+			size = size + sz
+		end
+	end
+	if size > 0 or #groups == 0 then groups[#groups + 1] = cur end
+	local out = {}
+	for i, g in ipairs(groups) do
+		g._t, g._s, g._i, g._n = kind, serial, i, #groups
+		out[i] = encode(g)
+	end
+	return out
+end
+
+local function host_send(entries, kind, target)
+	host.serial = host.serial + 1
+	local payloads = encode_chunks(entries, kind, host.serial)
+	for _, p in ipairs(payloads) do
+		local ok, why = api.send_event("coop_set", p, target)
+		if not ok then
+			log("! settings %s to %s not sent: %s", kind, tostring(target), tostring(why))
+			return false
+		end
+	end
+	return #payloads
+end
+
+local function count(t)
+	local n = 0
+	for _ in pairs(t) do n = n + 1 end
+	return n
+end
+
+-- Compares the current values with the baseline and broadcasts what changed.
+local function host_flush_delta()
+	local snap = host_snapshot()
+	local last = host.last
+	host.last = snap
+	if not last then return 0 end
+	local delta, n = {}, 0
+	for k, v in pairs(snap) do
+		if last[k] ~= v then
+			delta[k] = v
+			n = n + 1
+		end
+	end
+	for k in pairs(last) do
+		if snap[k] == nil then
+			delta["x|" .. k] = true
+			n = n + 1
+		end
+	end
+	if n > 0 then
+		if host_send(delta, "delta", -1) then stats.delta_out = stats.delta_out + 1 end
+		log("host settings changed: %d value(s) sent to the players", n)
+	end
+	return n
+end
+
+local function players_count()
+	local ok, list = pcall(api.players)
+	return ok and type(list) == "table" and #list or 0
+end
+
+local function host_tick(t)
+	if t < host.next_poll and not host.dirty then return end
+	host.next_poll = t + cfg.poll_ms
+	host.dirty = false
+	-- nobody to tell; the baseline is refreshed when asked. A world server is in no row of coop.players() (plan 2026-11-12
+	-- s.1.2 #35): one client is somebody; an ordinary host counts its own row
+	local min_players = coop_mode.seat_plays(0) and 2 or 1
+	if players_count() < min_players then return end
+	host_flush_delta()
+end
+
+-------------------------------------------------------------------------------
+-- Client: overlay
+-------------------------------------------------------------------------------
+local ov = nil -- { o = {path = raw}, m = {...}, g = {key = value}, e = {...} } host values, nil = none yet
+local ov_origin = nil -- "stash" | "host"
+local staging = nil -- full snapshot being assembled: { serial, data }
+local got_full = false -- a full snapshot arrived in this Lua state
+local next_request = 0
+local factors_pending = false
+local fire_pending = false
+local firing = false
+local released = false
+
+local function new_overlay() return { o = {}, m = {}, g = {}, e = {}, s = {} } end
+
+local function flatten(o)
+	local t = {}
+	for src, tbl in pairs(o) do
+		for k, v in pairs(tbl) do t[src .. "|" .. k] = v end
+	end
+	return t
+end
+
+local function put_entry(o, key, value)
+	local rsrc, rpath = key:match("^x|(%a)|(.*)$")
+	if rsrc then
+		if o[rsrc] then o[rsrc][rpath] = nil end
+		return true
+	end
+	local src, path = key:match("^(%a)|(.*)$")
+	if not (src and o[src]) then return false end
+	if src == "o" or src == "m" then
+		o[src][path] = tostring(value)
+	else
+		o[src][path] = value
+	end
+	return true
+end
+
+local function same_overlay(a, b)
+	if not (a and b) then return false end
+	for _, src in ipairs({ "o", "m", "g", "e", "s" }) do
+		for k, v in pairs(a[src]) do if b[src][k] ~= v then return false end end
+		for k, v in pairs(b[src]) do if a[src][k] ~= v then return false end end
+	end
+	return true
+end
+
+local function save_stash()
+	if not (ov and api and api.stash_set) then return end
+	local ok, payload = pcall(encode, flatten(ov))
+	if ok then
+		if not api.stash_set(STASH_KEY, payload) then log("! host settings not kept for level loads (%d bytes)", #payload) end
+	end
+end
+
+local function load_stash()
+	if not (api and api.stash_get) then return false end
+	local s = api.stash_get(STASH_KEY)
+	if type(s) ~= "string" or s == "" then return false end
+	local o = new_overlay()
+	for k, v in pairs(decode(s)) do put_entry(o, k, v) end
+	ov, ov_origin = o, "stash"
+	return true
+end
+
+-- Same conversion as ini_file_ex:r_value (typ 1 boolean, 2 number, else string).
+local function convert(raw, typ, def)
+	if raw == nil then return def end
+	if typ == 1 then return raw == "true" end
+	if typ == 2 then
+		local n = tonumber(raw)
+		if n == nil then return def end
+		return n
+	end
+	return raw
+end
+
+-- A raw string shaped like `sample` (the type the caller already gets).
+local function like(sample, raw)
+	local t = type(sample)
+	if t == "boolean" then return raw == "true" end
+	if t == "number" then return tonumber(raw) or sample end
+	if t == "string" then return raw end
+	if raw == "true" then return true end
+	if raw == "false" then return false end
+	return tonumber(raw) or raw
+end
+
+-- The stock option's plain default (no functor defaults: they may be random).
+local default_cache = {} -- id -> found default (W5: this runs inside every overlaid read; not found = asked again,
+                         -- the options tree may not be built yet)
+local stock_default_uncached
+local function stock_default(id)
+	local c = default_cache[id]
+	if c ~= nil then return c end
+	local v = stock_default_uncached(id)
+	if v ~= nil then default_cache[id] = v end
+	return v
+end
+
+stock_default_uncached = function(id)
+	local uo = mod("ui_options")
+	if not (uo and uo.get_opt_table and uo.check_opt_table) then return nil end
+	local ok, v = pcall(function()
+		if not uo.check_opt_table(id) then return nil end
+		local t = uo.get_opt_table(id)
+		if type(t) == "table" and type(t.def) ~= "table" and type(t.def) ~= "function" then return t.def end
+		return nil
+	end)
+	return ok and v or nil
+end
+
+function host_value(store, path)
+	local src = SRC_OF[store] or store
+	return ov and ov[src] and ov[src][path] or nil
+end
+
+-------------------------------------------------------------------------------
+-- Session rules of the feature groups (W5): rule("economy/gather_radius"), rule("core/join_spawn")
+-- = the option coop/coop_session/<name> of a game's settings (docs\GAME_SETTINGS.md 3.6, catalog coop_game_schema). The
+-- host's value on a connected client (host-owned path, the axr_options overlay below), the running game's record on the
+-- host (the same overlay), this machine's own value elsewhere, the catalog's default when it was never set; nil for an
+-- unknown rule (the caller keeps its own default). The catalog's defaults are coop_economy_core.RULES (a test compares).
+-------------------------------------------------------------------------------
+local RULE_GROUPS = { economy = true, core = true }
+local rule_defs = {} -- rule name -> { val = 0|1|2 (string, boolean, number: the ini_file_ex type), def = value }
+local rule_cache, rule_cache_at = {}, -100000
+
+local function rule_def(name)
+	local d = rule_defs[name]
+	if d == nil then
+		local sc = mod("coop_game_schema")
+		local it = sc and sc.item and sc.item("o|coop/coop_session/" .. name)
+		if it and it.def ~= nil then
+			d = { val = it.vt == "bool" and 1 or it.vt == "num" and 2 or 0, def = it.def }
+			rule_defs[name] = d
+		end
+	end
+	return d
+end
+
+function rule(key)
+	if type(key) ~= "string" then return nil end
+	local grp, name = key:match("^([%w_]+)/([%w_]+)$")
+	if not (grp and RULE_GROUPS[grp]) then return nil end
+	local d = rule_def(name)
+	if not d then return nil end
+	local tg = now_ms()
+	if tg - rule_cache_at > 2000 or tg < rule_cache_at then rule_cache, rule_cache_at = {}, tg end
+	local c = rule_cache[name]
+	if c == nil then
+		local v
+		local am = mod("axr_main")
+		local cfg = am and am.config
+		if cfg then
+			local ok, r = pcall(function() return cfg:r_value("options", "coop/coop_session/" .. name, d.val) end)
+			if ok then v = r end
+		end
+		if v == nil then v = d.def end
+		c = { v }
+		rule_cache[name] = c
+	end
+	return c[1]
+end
+
+local function rules_changed()
+	rule_cache_at = -100000
+end
+
+-- ini_file_ex overlay for appdata\axr_options.ltx (covers ui_options.get, ui_mcm.get and direct reads).
+local axr_cfg = nil
+local function is_axr(self)
+	if axr_cfg == nil then
+		local am = mod("axr_main")
+		local c = am and am.config
+		if not c then return false end -- axr_main is still loading: asked again (a miss is not kept)
+		axr_cfg = c
+	end
+	return rawequal(self, axr_cfg)
+end
+
+local w_allowed, w_blocked = false, false
+local ini_patched = false
+
+local function install_ini_overlay()
+	if ini_patched then return end
+	ini_patched = true
+	local cls = rawget(_G, "ini_file_ex")
+	if not cls then
+		log("! ini_file_ex not found: host settings cannot be applied on this machine")
+		return
+	end
+	local ok_r, orig_r = pcall(function() return cls.r_value end)
+	local ok_w, orig_w = pcall(function() return cls.w_value end)
+	local ok_s, orig_s = pcall(function() return cls.save end)
+	if not (ok_r and type(orig_r) == "function" and ok_w and type(orig_w) == "function") then
+		log("! ini_file_ex methods not found: host settings cannot be applied on this machine")
+		return
+	end
+
+	-- The raw string the machine's file holds for the key, nil when it has none (the file, not the cache: a read of a key
+	-- of the game must not take what an earlier read of the same key cached).
+	local function machine_raw(self, s, k)
+		local ok, r = pcall(function() return self:r_string_ex(s, k) end)
+		if ok and type(r) == "string" then return r end
+		return nil
+	end
+
+	local function r_value(self, s, k, typ, def)
+		if (s == "options" or s == "mcm") and type(k) == "string" and is_axr(self) then
+			local src = SRC_OF[s]
+			if ov and client_mode then
+				if owner_src(src, k) == "host" then
+					stats.reads = stats.reads + 1
+					local raw = ov[src][k]
+					if raw == nil and src == "o" then
+						local d = stock_default(k)
+						if d ~= nil then return d end
+					end
+					return convert(raw, typ, def)
+				end
+			elseif not client_mode and game_owned(src, k) and host_game_on() then
+				-- the host's game: the record's value; a key it lacks is the machine's, and the key joins the record
+				local g = gs()
+				local raw = g.value(src, k)
+				if raw ~= nil then
+					stats.game_reads = stats.game_reads + 1
+					return convert(raw, typ, def)
+				end
+				local mine = machine_raw(self, s, k)
+				if mine ~= nil then
+					g.put(src, k, mine)
+					stats.game_joined = stats.game_joined + 1
+				end
+			end
+		end
+		return orig_r(self, s, k, typ, def)
+	end
+
+	local function w_value(self, s, k, val, comment)
+		if (s == "options" or s == "mcm") and type(k) == "string" and is_axr(self) then
+			if client_mode then
+				if owner_src(SRC_OF[s], k) == "host" then
+					stats.blocked_writes = stats.blocked_writes + 1
+					w_blocked = true
+					if stats.blocked_writes <= 5 then log("write of host-owned %s/%s skipped on this client", s, k) end
+					return
+				end
+				w_allowed = true
+			elseif host_game_on() then
+				if game_owned(SRC_OF[s], k) then
+					-- the host's game: the write is the record's, the file is the machine's and stays as it is
+					gs().put(SRC_OF[s], k, val)
+					stats.game_writes = stats.game_writes + 1
+					w_blocked = true
+					rules_changed()
+					if stats.game_writes <= 5 then log("write of the game's %s/%s goes to the record, not to the file", s, k) end
+					return
+				end
+				w_allowed = true
+			end
+		end
+		return orig_w(self, s, k, val, comment)
+	end
+
+	-- A save after nothing but dropped writes (ui_options.get writing a default) would rewrite the file for nothing.
+	local function save(self, ...)
+		if is_axr(self) then
+			if w_blocked and not w_allowed and (client_mode or host_game_on()) then
+				w_blocked = false
+				stats.skipped_saves = stats.skipped_saves + 1
+				return
+			end
+			w_allowed, w_blocked = false, false
+		end
+		return orig_s(self, ...)
+	end
+
+	local ok, err = pcall(function()
+		cls.r_value = r_value
+		cls.w_value = w_value
+		if ok_s and type(orig_s) == "function" then cls.save = save end
+	end)
+	if not ok then
+		log("! cannot hook ini_file_ex (%s): host settings cannot be applied on this machine", tostring(err))
+	end
+end
+
+-------------------------------------------------------------------------------
+-- Client: difficulty factors, menus, setters
+-------------------------------------------------------------------------------
+local gd_setters = nil -- original game_difficulties setters { g = set_game_factor, e = set_eco_factor }
+
+-- Brings game_difficulties to the factors in t = { g = {id = v}, e = {...}, s = {...} }: the host's on a client, the
+-- game's on the host (coop_game_settings, at the first update of a game whose settings were edited from the menu). The
+-- setters also run the console commands and actor changes (immunities, hit power, carry weight, thirst, sleep...). The
+-- originals are used, never the refusing wrappers of install_client_hooks, and give_info is muted: the "player changed
+-- the difficulty" info portion is not a change of anybody's. Only what differs is set; returns how many.
+function apply_factor_table(t, reason)
+	if not (type(t) == "table" and db and db.actor) then return 0 end
+	local gd = mod("game_difficulties")
+	if not gd then return 0 end
+	local setters = gd_setters or { g = gd.set_game_factor, e = gd.set_eco_factor }
+	local getters = { g = gd.get_game_factor, e = gd.get_eco_factor }
+	local saved_give = rawget(_G, "give_info")
+	if saved_give then _G.give_info = function() end end
+	local n = 0
+	local ok, err = pcall(function()
+		for _, src in ipairs({ "g", "e" }) do
+			local set, get = setters[src], getters[src]
+			if type(set) == "function" and type(get) == "function" and type(t[src]) == "table" then
+				-- "type" first: it selects the difficulty preset the other factors fall back to
+				local keys = {}
+				for k in pairs(t[src]) do keys[#keys + 1] = k end
+				table.sort(keys, function(a, b)
+					if (a == "type") ~= (b == "type") then return a == "type" end
+					return a < b
+				end)
+				for _, k in ipairs(keys) do
+					local v = t[src][k]
+					if get(k) ~= v then
+						set(k, v)
+						n = n + 1
+					end
+				end
+			end
+		end
+		-- script storage values (a client's copy of the host's save, which it never saves; the host's own save)
+		local st = type(t.s) == "table" and save_state_table() or nil
+		if st then
+			for k, v in pairs(t.s) do
+				if st[k] ~= v then
+					st[k] = v
+					n = n + 1
+				end
+			end
+		end
+	end)
+	if saved_give then _G.give_info = saved_give end
+	if not ok then
+		stats.errors = stats.errors + 1
+		log("! applying the difficulty failed: %s", tostring(err))
+	end
+	if n > 0 then
+		stats.factor_sets = stats.factor_sets + n
+		log("%d difficulty/economy factor(s) set (%s)", n, reason or "update")
+	end
+	return n
+end
+
+-- The client's: the host's factors.
+local function apply_factors(reason)
+	if not ov then return 0 end
+	if not (db and db.actor) then
+		factors_pending = true
+		return 0
+	end
+	factors_pending = false
+	return apply_factor_table(ov, reason)
+end
+
+-- Free Zoom and LAM's hud_fov manager keep the console's fov, hud_fov and mouse_sens from this callback as the player's values
+-- and write them back later: Free Zoom when the item in the hands changes (its actor_on_update), LAM when an animation ends
+-- (lam_fov_manager.restore_fov). The stock game sends the callback from a menu, with those values at rest. The host's settings
+-- come at any moment, and the console then holds what a talk (dialog_fov: fov 80 to 42, hud_fov 0.65 to 0.34), a free zoom or
+-- an animation has put there for a while: every weapon drawn after that shrank the view (live 2026-11-01). Nothing the host
+-- sets is theirs (free_zoom/* and the console are the player's), so the host's settings pass them by.
+local OWN_CONSOLE_READERS = { "free_zoomv2_mcm", "lam_fov_manager" }
+-- G.A.M.M.A.'s New Player Experience starts its tutorials anew on this callback (npe_director.script:1197-1235,
+-- mcm_on_option_change): its runners stop and start again 2 s later, every lesson not yet played goes back into the
+-- activation queue and its event handler runs again. A lesson that is already counting down (npe_director.script:866-891)
+-- is activated a second time and played twice; Timed Tutorial Prompts (z_npe_timed_prompt) opens the second offer under the
+-- same tutorial id, its timer CreateTimeEvent(uid, 0, ...) (ui_timed_prompt.script:418) is dropped while the first offer's
+-- is queued, and that offer never closes (TZ Р43, Dev 58: "Artefact System Tutorial" on a server-mode player, whom the
+-- host's settings reach at every world entry). Its options (npe/*) and its lessons (npe_module/*) are the player's
+-- (configs\coop_settings.ltx [mcm_player]): nothing it reads comes with the host's settings.
+local OWN_SETTINGS_READERS = { "npe_director" }
+
+local function hold_console_readers()
+	local held = {}
+	local route = mod("coop_route")
+	if not (route and route.handlers_of) then return held end
+	for _, list in ipairs({ OWN_CONSOLE_READERS, OWN_SETTINGS_READERS }) do
+		for _, script in ipairs(list) do
+			for _, f in ipairs(route.handlers_of("on_option_change", script)) do
+				UnregisterScriptCallback("on_option_change", f)
+				held[#held + 1] = f
+			end
+		end
+	end
+	return held
+end
+
+local function fire_option_change()
+	if not (db and db.actor) then
+		fire_pending = true
+		return
+	end
+	fire_pending = false
+	local console = rawget(_G, "get_console_cmd")
+	if console then -- for the next log: was a talk or a zoom on when they came?
+		log("host's settings go to the scripts at fov %s, hud_fov %s", tostring(console(2, "fov")), tostring(console(2, "hud_fov")))
+	end
+	local held = hold_console_readers()
+	firing = true
+	local ok, err = pcall(SendScriptCallback, "on_option_change")
+	firing = false
+	for _, f in ipairs(held) do RegisterScriptCallback("on_option_change", f) end
+	if not ok then
+		stats.errors = stats.errors + 1
+		log("! on_option_change after the host's settings: %s", tostring(err))
+	end
+end
+
+-------------------------------------------------------------------------------
+-- The operator of a world server (plan 2026-11-12 s.2.4): the creator's game is a client that holds the host's rights. A rule
+-- of the running world he changes is not applied here: it goes to the server as "coop_game_set <key> <raw>" (coop.operator_command,
+-- coop_operator.h op::allowed), the server applies it to the world's record (coop_game_settings.operator_set) and every player gets
+-- it with the host's settings (coop_set). Until they come back the window keeps the value it had; the server's answer
+-- (coop.op.answer, coop_core_chat) is shown here.
+-------------------------------------------------------------------------------
+local op_state = { sent = 0, answers = 0, window = nil }
+
+local function operator_mode()
+	if not (api and type(api.has_host_rights) == "function") then return false end
+	local ok, yes = pcall(function() return not coop_mode.decides_world() and api.has_host_rights() == true end)
+	return ok and yes == true
+end
+
+function is_operator() return operator_mode() end
+
+-- The catalog key of an option the operator may change on the running world, or nil.
+local function operator_key(src, path)
+	if not (operator_mode() and (src == "o" or src == "m") and type(path) == "string") then return nil end
+	local sc = mod("coop_game_schema")
+	local key = src .. "|" .. path
+	if not (sc and sc.item and sc.item(key) and sc.editable(key, true)) then return nil end
+	return key
+end
+
+-- Sends a change of a rule of the running world: key = the catalog key "<src>|<path>", value = typed or raw. -> true | false, why.
+-- Only a value of the item's own list leaves (the server takes nothing else).
+function operator_set(key, value)
+	if not operator_mode() then return false, "no host's rights" end
+	local sc = mod("coop_game_schema")
+	local it = sc and type(key) == "string" and sc.item(key)
+	if not (it and sc.editable(key, true)) then return false, "not a rule of the running world" end
+	local raw = sc.to_raw(key, value)
+	local listed = false
+	for _, e in ipairs(it.values) do
+		if raw ~= nil and not e.extra and sc.to_raw(key, e[1]) == raw then listed = true end
+	end
+	if not listed then return false, "not a value of the rule" end
+	local ok, sent, why = pcall(api.operator_command, "coop_game_set " .. key .. " " .. raw)
+	if not ok then return false, tostring(sent) end
+	if sent ~= true then return false, why ~= nil and tostring(why) or "not sent" end
+	op_state.sent = op_state.sent + 1
+	hint(string_format("Co-op: %s = %s sent to the server", key, raw))
+	return true
+end
+
+-- The server's answer to coop_game_set (coop_core_chat.on_op_answer hands it here): good, the lines of its text. -> true (taken).
+function on_operator_answer(good, lines)
+	op_state.answers = op_state.answers + 1
+	local text = type(lines) == "table" and type(lines[1]) == "string" and lines[1] or (good and "done" or "refused")
+	text = text:gsub("^!%s*", ""):gsub("^%[coop%]%s*", "")
+	hint(string_format(good and "Co-op: the server set %s" or "Co-op: the server refused: %s", text))
+	local w = op_state.window
+	if w then pcall(function()
+		w.coop_redraw = true
+		w.coop_hint = text
+	end) end
+	return true
+end
+
+-- Is this edit handled by the session? A client: every host-owned key. A host with a running record: game-owned keys.
+local function lock_applies(src, key)
+	if client_mode then return owner_src(src, key) == "host" end
+	return game_owned(src, key) and host_game_on()
+end
+
+local function local_editor(src, path)
+	if client_mode then return nil end
+	local g = gs()
+	if g and g.can_edit_local_option and g.can_edit_local_option(src, path) then return g end
+	return nil
+end
+
+local function menu_refused(self, id)
+	stats.refused = stats.refused + 1
+	local text
+	if client_mode then
+		text = string_format("Co-op: \"%s\" is set by the host", id)
+	else
+		text = string_format("Co-op: \"%s\" is set in the game's settings (Co-op menu)", id)
+	end
+	pcall(function()
+		self.coop_redraw = true
+		self.coop_hint = text
+	end)
+	hint(text)
+end
+
+-- Options window (ui_options.UIOptions) and MCM window: a pending edit of a locked option is not cached,
+-- the page is redrawn with the current (host / game) values on the next Update, the window shows why.
+local function patch_menu_class(cls, src, what)
+	if not cls then return false end
+	local ok, orig_cache = pcall(function() return cls.CacheValue end)
+	if not (ok and type(orig_cache) == "function") then return false end
+	cls.CacheValue = function(self, path, opt, value, v, ...)
+		if value ~= nil and type(path) == "string" and type(opt) == "string" then
+			local id = path .. "/" .. opt
+			local locked = lock_applies(src, id)
+			local op_key = locked and operator_key(src, id)
+			if op_key then
+				-- the operator: the edit goes to the server, the page shows the value in force until the server's settings come back
+				op_state.window = self
+				local sent, why = operator_set(op_key, value)
+				pcall(function()
+					self.coop_redraw = true
+					self.coop_hint = sent and string_format("Co-op: \"%s\" sent to the server", id) or tostring(why)
+				end)
+				return orig_cache(self, path, opt, nil, v, ...)
+			end
+			if locked then
+				local editor = local_editor(src, id)
+				if editor then
+					local applied, why = editor.set_local_option(src, id, value)
+					if not applied then
+						self.coop_redraw = true
+						self.coop_hint = tostring(why)
+						hint(self.coop_hint)
+					end
+					return orig_cache(self, path, opt, nil, v, ...)
+				end
+				menu_refused(self, id)
+				return orig_cache(self, path, opt, nil, v, ...)
+			end
+		end
+		return orig_cache(self, path, opt, value, v, ...)
+	end
+	local ok_u, orig_update = pcall(function() return cls.Update end)
+	if ok_u and type(orig_update) == "function" then
+		cls.Update = function(self, ...)
+			orig_update(self, ...)
+			if self.coop_redraw then
+				self.coop_redraw = nil
+				pcall(function()
+					if self.last_curr_tree and self.last_path and self.Reset_opt then
+						self:Reset_opt(self.last_curr_tree, self.last_path)
+					end
+					if self.pending and self.coop_hint then self.pending:SetText(self.coop_hint) end
+				end)
+			end
+		end
+	end
+	log("%s: edits of locked options are refused (connected client, or the host's game in a level)", what)
+	return true
+end
+
+-- Option lock (W4 menu, port of xrRazom's read-only panel lock): a page with locked options gets a note on top, the
+-- controls of those options are disabled and the page's presets are hidden for this render (a preset fills every
+-- option of the page at once). The refusal in CacheValue stays the safety net. Three cases, three notes:
+--   client   every host-owned option; "set by the host"
+--   host     the options the host's game owns, in a level with the record; "set in the game's settings"
+--   machine  the main menu of a machine with the co-op exe: nothing is locked, the page says these are the machine's
+--            defaults for new games (a created game has its own); only the pages that have options a game owns
+local LOCK_TYPES = { check = true, list = true, input = true, track = true, radio_h = true, radio_v = true }
+local LOCK_NOTES = {
+	client = { id = "coop_locked_note", type = "desc", text = "st_coop_opt_locked_note", clr = { 255, 230, 140, 90 } },
+	host = { id = "coop_locked_note", type = "desc", text = "st_coop_opt_game_note", clr = { 255, 230, 140, 90 } },
+	machine = { id = "coop_machine_note", type = "desc", text = "st_coop_opt_machine_note", clr = { 255, 200, 200, 200 } },
+}
+local lock_stats = { pages = 0, controls = 0, errors = 0 }
+
+local function page_mode()
+	if client_mode then return "client" end
+	if host_game_on() then return "host" end
+	if api and not in_level() then return "machine" end
+	return nil
+end
+
+local function locked_keys(src, curr_tree, path, mode)
+	local out
+	for i = 1, #curr_tree.gr do
+		local v = curr_tree.gr[i]
+		if type(v) == "table" and LOCK_TYPES[v.type] and type(v.id) == "string" then
+			local key = path .. "/" .. v.id
+			local hit
+			if mode == "client" then
+				hit = owner_src(src, key) == "host" and not operator_key(src, key) -- the operator changes a rule through the server
+			else
+				hit = game_owned(src, key) and (mode ~= "host" or not local_editor(src, key))
+			end
+			if hit then
+				out = out or {}
+				out[#out + 1] = key
+			end
+		end
+	end
+	return out
+end
+
+-- Control ids are "<path>/<option>/<n>" (UIOptions:Stacker); _Track is keyed "<path>/<option>".
+local function lock_matches(id, keys)
+	for i = 1, #keys do
+		local k = keys[i]
+		if id == k or id:sub(1, #k + 1) == k .. "/" then return true end
+	end
+	return false
+end
+
+local function set_register(dlg, fn) dlg.Register = fn end
+
+local function patch_option_lock(cls, src, what)
+	if not cls then return false end
+	local ok, orig_reset = pcall(function() return cls.Reset_opt end)
+	if not (ok and type(orig_reset) == "function") then return false end
+	cls.Reset_opt = function(self, curr_tree, path, flags, ...)
+		local mode = page_mode()
+		local keys = mode and type(curr_tree) == "table" and type(curr_tree.gr) == "table"
+			and type(path) == "string" and locked_keys(src, curr_tree, path, mode)
+		if not keys then return orig_reset(self, curr_tree, path, flags, ...) end
+		local note, lock = LOCK_NOTES[mode], mode ~= "machine"
+		-- Register(ctrl, id) is the only place every control of the page passes through: shadow it for this render.
+		local captured = {}
+		local orig_register = self.Register
+		local shadowed = lock and type(orig_register) == "function" and pcall(set_register, self, function(wnd, ctrl, id, ...)
+			if type(id) == "string" then captured[#captured + 1] = { ctrl, id } end
+			return orig_register(wnd, ctrl, id, ...)
+		end)
+		local presets = curr_tree.presets
+		if lock then curr_tree.presets = nil end
+		table.insert(curr_tree.gr, 1, note)
+		local ok2, err = pcall(orig_reset, self, curr_tree, path, flags, ...)
+		if curr_tree.gr[1] == note then table.remove(curr_tree.gr, 1) end -- the tree is shared with solo play
+		curr_tree.presets = presets
+		if shadowed then pcall(set_register, self, orig_register) end
+		if not ok2 then
+			lock_stats.errors = lock_stats.errors + 1
+			log("! %s: page %s failed to draw with the %s note: %s", what, path, mode, tostring(err))
+			return
+		end
+		lock_stats.pages = lock_stats.pages + 1
+		if not lock then return end
+		for _, c in ipairs(captured) do
+			if lock_matches(c[2], keys) then
+				if pcall(function() c[1]:Enable(false) end) then lock_stats.controls = lock_stats.controls + 1 end
+			end
+		end
+		if type(self._Track) == "table" then
+			for id, t in pairs(self._Track) do
+				if type(id) == "string" and type(t) == "table" and t.ctrl and lock_matches(id, keys) then
+					pcall(function() t.ctrl:Enable(false) end)
+				end
+			end
+		end
+	end
+	log("%s: pages with locked options are shown with a note (client, the host's game, the main menu)", what)
+	return true
+end
+
+local menus_patched = false
+local function install_client_hooks()
+	if menus_patched then return end
+	menus_patched = true
+
+	local uo = mod("ui_options")
+	if uo then
+		local ok, err = pcall(patch_menu_class, uo.UIOptions, "o", "options menu")
+		if not ok then log("! options menu hook failed: %s", tostring(err)) end
+		ok, err = pcall(patch_option_lock, uo.UIOptions, "o", "options menu")
+		if not ok then log("! options lock failed: %s", tostring(err)) end
+	end
+
+	local mcm = mod("ui_mcm")
+	if mcm then
+		if type(mcm.get) == "function" then
+			local orig_get = mcm.get
+			-- MCM may cache values itself: the host's value wins for keys the host has stored.
+			mcm.get = function(id, ...)
+				local v = orig_get(id, ...)
+				if ov and client_mode and type(id) == "string" and owner_src("m", id) == "host" then
+					local raw = ov.m[id]
+					if raw ~= nil then return like(v, raw) end
+				end
+				return v
+			end
+		end
+		if type(mcm.set) == "function" then
+			local orig_set = mcm.set
+			mcm.set = function(id, value, ...)
+				if type(id) == "string" and lock_applies("m", id) then
+					local editor = local_editor("m", id)
+					if editor then
+						local applied, why = editor.set_local_option("m", id, value)
+						if not applied then log("ui_mcm.set(%s) refused: %s", id, tostring(why)) end
+						return
+					end
+					stats.refused = stats.refused + 1
+					if stats.refused <= 5 then
+						log("ui_mcm.set(%s) refused: set by the %s", id, client_mode and "host" or "game's settings")
+					end
+					return
+				end
+				return orig_set(id, value, ...)
+			end
+		end
+		for _, name in ipairs({ "UIMCM", "UIMCMMenu", "UI_MCM" }) do
+			local ok, cls = pcall(function() return mcm[name] end)
+			if ok and cls then
+				local ok2, err = pcall(patch_menu_class, cls, "m", "MCM menu")
+				if not ok2 then log("! MCM menu hook failed: %s", tostring(err)) end
+				ok2, err = pcall(patch_option_lock, cls, "m", "MCM menu")
+				if not ok2 then log("! MCM lock failed: %s", tostring(err)) end
+			end
+		end
+	end
+
+	local gd = mod("game_difficulties")
+	if gd then
+		gd_setters = { g = gd.set_game_factor, e = gd.set_eco_factor }
+		for src, fname in pairs({ g = "set_game_factor", e = "set_eco_factor" }) do
+			local orig = gd_setters[src]
+			if type(orig) == "function" then
+				gd[fname] = function(key, val, ...)
+					if client_mode then
+						stats.refused = stats.refused + 1
+						hint("Co-op: difficulty and economy are set by the host")
+						return
+					end
+					if host_game_on() then
+						stats.refused = stats.refused + 1
+						hint("Co-op: difficulty and economy are set in the game's settings (Co-op menu)")
+						return
+					end
+					return orig(key, val, ...)
+				end
+			end
+		end
+	end
+end
+
+-- New host values in place: factors, caches of other scripts (on_option_change), stash.
+local function after_change(changed, reason)
+	rules_changed()
+	local w = changed and op_state.window -- the operator's window shows what the server has set
+	if w then pcall(function() w.coop_redraw = true end) end
+	save_stash()
+	apply_factors(reason)
+	if changed then fire_option_change() end
+end
+
+local function on_settings(payload, from)
+	if from ~= 0 or not client_mode then return end
+	local t = decode(payload)
+	local kind, serial, i, n = t._t, tonumber(t._s), tonumber(t._i), tonumber(t._n)
+	t._t, t._s, t._i, t._n = nil, nil, nil, nil
+	if kind == "full" then
+		if i == 1 then staging = { serial = serial, data = new_overlay() } end
+		if not (staging and staging.serial == serial) then return end -- missed the start: wait for the next one
+		for k, v in pairs(t) do put_entry(staging.data, k, v) end
+		if i == n then
+			local data = staging.data
+			staging = nil
+			local changed = not same_overlay(ov, data)
+			ov, ov_origin = data, "host"
+			got_full = true
+			stats.full_in = stats.full_in + 1
+			log("host settings received: %d option(s), %d MCM option(s), %d difficulty factor(s)%s", count(ov.o),
+				count(ov.m), count(ov.g) + count(ov.e), changed and "" or " (unchanged)")
+			after_change(changed, "join")
+		end
+	elseif kind == "delta" then
+		local changed = false
+		for k, v in pairs(t) do
+			if ov and put_entry(ov, k, v) then changed = true end
+			if staging then put_entry(staging.data, k, v) end
+		end
+		stats.delta_in = stats.delta_in + 1
+		if ov and changed then
+			log("host changed %d setting(s)", count(t))
+			after_change(true, "host change")
+		end
+	end
+end
+
+local last_request = {} -- host: peer -> time of its last full-settings request (W5: at most every 2 s)
+
+local function refuse_settings_request(from, why)
+	if coop_trust then coop_trust.pass("coop_set_req", false, "peer %s: %s", tostring(from), why) end
+end
+
+local function on_settings_request(payload, from)
+	if not (api and api.is_active() and coop_mode.decides_world()) then
+		return refuse_settings_request(from, "no active world authority")
+	end
+	if not (type(from) == "number" and from > 0 and from < 0xffffffff and from == math.floor(from)) then
+		return refuse_settings_request(from, "invalid sender")
+	end
+	-- A map server asks for the same settings when its Lua state loads.
+	if not (coop_mode.seat_plays(from) or coop_mode.from_level(from)) then
+		return refuse_settings_request(from, "sender is not a player or registered map")
+	end
+	if payload ~= "" then return refuse_settings_request(from, "expected an empty request") end
+	local tg = now_ms()
+	if last_request[from] and tg - last_request[from] < 2000 and tg >= last_request[from] then
+		return refuse_settings_request(from, "request sent too soon")
+	end
+	last_request[from] = tg
+	host_flush_delta() -- the others get what changed since the baseline, the newcomer gets the baseline
+	if host_send(host.last or {}, "full", from) then stats.full_out = stats.full_out + 1 end
+end
+
+-------------------------------------------------------------------------------
+-- Ticks and callbacks
+-------------------------------------------------------------------------------
+local next_tick = 0
+
+local function client_tick(t)
+	if factors_pending then apply_factors("level load") end
+	if fire_pending then fire_option_change() end
+	if not got_full and api.is_live() and t >= next_request then
+		next_request = t + cfg.request_ms
+		stats.requests = stats.requests + 1
+		api.send_event("coop_set_req", "", 0)
+	end
+end
+
+local function actor_on_update()
+	if not api then return end
+	local t = now_ms()
+	if t < next_tick then return end
+	next_tick = t + 250
+	local was_client = client_mode
+	client_mode = api.is_client()
+	if client_mode then
+		released = false
+		client_tick(t)
+	elseif was_client and ov and not released then
+		-- The session ended while this world is still loaded: the player's own values are back.
+		released = true
+		log("session ended: own settings are used again")
+		fire_option_change()
+	end
+	if api.is_active() and coop_mode.decides_world() then host_tick(t) end
+end
+
+local function on_option_change()
+	rules_changed()
+	if firing or not api then return end
+	if api.is_active() and coop_mode.decides_world() then
+		host.dirty = true
+	elseif client_mode and ov then
+		-- Something changed a host-owned difficulty factor locally (an addon, a menu we did not hook): undo it.
+		if apply_factors("local change reverted") > 0 then hint("Co-op: difficulty and economy are set by the host") end
+	end
+end
+
+function on_game_start()
+	if not api then return end
+	RegisterScriptCallback("actor_on_update", actor_on_update)
+	RegisterScriptCallback("on_option_change", on_option_change)
+	-- every role: a client's menus lock to the host's values, a host's to its game's (when it has the record of one)
+	local ok, err = pcall(install_client_hooks)
+	if not ok then log("! option hooks failed: %s", tostring(err)) end
+end
+
+-------------------------------------------------------------------------------
+-- Diagnostics (coop_status, through coop_main.print_status)
+-------------------------------------------------------------------------------
+function print_status()
+	if not api then return end
+	if api.is_active() and coop_mode.decides_world() then
+		local base = host.last and count(host.last) or 0
+		log("host: baseline %d value(s), sent full %d, delta %d, too long %d", base, stats.full_out, stats.delta_out,
+			stats.oversize)
+	elseif client_mode then
+		local o = ov or new_overlay()
+		log("client: host values %s (%s): %d option(s), %d MCM, %d factor(s) | full %d, delta %d, requests %d",
+			ov and "on" or "not received", tostring(ov_origin), count(o.o), count(o.m), count(o.g) + count(o.e),
+			stats.full_in, stats.delta_in, stats.requests)
+		log("client: overlaid reads %d, dropped writes %d, skipped saves %d, refused edits %d, factor sets %d, errors %d",
+			stats.reads, stats.blocked_writes, stats.skipped_saves, stats.refused, stats.factor_sets, stats.errors)
+		log("client: locked option pages drawn %d, controls disabled %d, lock errors %d", lock_stats.pages,
+			lock_stats.controls, lock_stats.errors)
+	end
+	local g = gs()
+	if g and not client_mode and type(g.status_line) == "function" then
+		local ok, line = pcall(g.status_line)
+		if ok and line then
+			log("%s", line)
+			log("game: overlaid reads %d (joined the record %d), writes kept off the file %d, refused edits %d, skipped saves %d, locked pages %d, controls %d",
+				stats.game_reads, stats.game_joined, stats.game_writes, stats.refused, stats.skipped_saves, lock_stats.pages,
+				lock_stats.controls)
+		end
+	end
+end
+
+-------------------------------------------------------------------------------
+-- Load time (every Lua state: new game, level load, client join)
+-------------------------------------------------------------------------------
+if api then
+	local cm = mod("coop_main")
+	if cm and cm.add_event_handler then
+		cm.add_event_handler("coop_set", on_settings)
+		cm.add_event_handler("coop_set_req", on_settings_request)
+	else
+		log("! coop_main not available: host settings are not synchronized")
+	end
+	if api.is_client() then
+		client_mode = true
+		install_ini_overlay()
+		if load_stash() then
+			factors_pending = true
+			log("host settings restored for this level: %d option(s), %d MCM option(s)", count(ov.o), count(ov.m))
+		end
+	else
+		install_ini_overlay() -- the host's game overlays axr_options.ltx too (coop_game_settings, when it has a record)
+	end
+end

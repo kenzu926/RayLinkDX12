@@ -1,0 +1,763 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Anomaly Coop: co-op menu, new character, co-op options (scripts\coop_menu*.script). -->
+<string_table>
+	<string id="ui_coop_mm_btn">
+		<text>Co-op</text>
+	</string>
+	<string id="st_coop_menu_title">
+		<text>CO-OP</text>
+	</string>
+	<string id="st_coop_menu_btn_host_now">
+		<text>Open to partners</text>
+	</string>
+	<string id="st_coop_menu_btn_disconnect">
+		<text>Disconnect</text>
+	</string>
+	<string id="st_coop_menu_btn_cancel">
+		<text>Cancel</text>
+	</string>
+	<string id="st_coop_menu_btn_close">
+		<text>Close</text>
+	</string>
+	<string id="st_coop_menu_host_dead">
+		<text>Your character is dead: this game cannot be opened, load a save first.</text>
+	</string>
+	<string id="st_coop_menu_pending">
+		<text>The session opens on port %s as soon as the game is loaded.</text>
+	</string>
+	<string id="st_coop_menu_join_ingame">
+		<text>Connecting closes your current game: unsaved progress is lost.</text>
+	</string>
+	<string id="st_coop_menu_phase_off">
+		<text>No session running</text>
+	</string>
+	<string id="st_coop_menu_phase_hosting">
+		<text>Session open, port %s</text>
+	</string>
+	<string id="st_coop_menu_phase_connecting">
+		<text>Connecting to %s...</text>
+	</string>
+	<string id="st_coop_menu_phase_handshaked">
+		<text>The host accepted you, waiting for the world...</text>
+	</string>
+	<string id="st_coop_menu_phase_receiving_world">
+		<text>Downloading the host's world...</text>
+	</string>
+	<string id="st_coop_menu_phase_loading_world">
+		<text>Loading the level...</text>
+	</string>
+	<string id="st_coop_menu_phase_live">
+		<text>In the host's world (%s)</text>
+	</string>
+	<string id="st_coop_menu_players">
+		<text>Players: %s of %s</text>
+	</string>
+	<string id="st_coop_menu_you">
+		<text>you</text>
+	</string>
+	<string id="st_coop_menu_host">
+		<text>host</text>
+	</string>
+	<string id="st_coop_menu_joining">
+		<text>joining</text>
+	</string>
+	<string id="st_coop_menu_ms">
+		<text>%s ms</text>
+	</string>
+	<string id="st_coop_menu_nobody">
+		<text>Nobody else yet.</text>
+	</string>
+	<string id="st_coop_menu_error">
+		<text>Error: %s</text>
+	</string>
+	<string id="st_coop_menu_left">
+		<text>Session closed.</text>
+	</string>
+	<string id="st_coop_menu_err_nick">
+		<text>Set your nickname in the options: Co-op. 1-32 characters, no quotes or ;</text>
+	</string>
+	<string id="st_coop_menu_err_port">
+		<text>Set the port in the options: Co-op. A number from 1 to 65535.</text>
+	</string>
+	<string id="st_coop_menu_err_address">
+		<text>Enter the host address: IP or IP:port.</text>
+	</string>
+	<string id="st_coop_menu_err_busy">
+		<text>Disconnect from the current session first.</text>
+	</string>
+	<string id="st_coop_menu_reason_ContentMismatch">
+		<text>your mod list differs from the host's</text>
+	</string>
+	<string id="st_coop_menu_reason_BuildMismatch">
+		<text>a different RayLink Engine build</text>
+	</string>
+	<string id="st_coop_menu_reason_ProtocolMismatch">
+		<text>a different co-op version</text>
+	</string>
+	<string id="st_coop_menu_reason_DuplicateKey">
+		<text>your player key is the same as the host's or a connected player's</text>
+	</string>
+	<string id="st_coop_menu_reason_SessionFull">
+		<text>the session is full</text>
+	</string>
+	<string id="st_coop_menu_reason_HostNotReady">
+		<text>the host is not in a loaded game</text>
+	</string>
+	<string id="st_coop_menu_reason_Kicked">
+		<text>removed by the host</text>
+	</string>
+	<string id="st_coop_menu_reason_Timeout">
+		<text>timed out</text>
+	</string>
+	<string id="st_coop_menu_reason_Malformed">
+		<text>connection error</text>
+	</string>
+	<string id="st_coop_menu_reason_lost">
+		<text>connection lost</text>
+	</string>
+	<string id="st_coop_menu_reason_start">
+		<text>could not start</text>
+	</string>
+	<string id="st_coop_menu_reason_host_left">
+		<text>the host stopped the game</text>
+	</string>
+	<string id="st_coop_end_title_host_left">
+		<text>The host stopped the game</text>
+	</string>
+	<string id="st_coop_end_text_host_left">
+		<text>The host ended the session, and you are back in the main menu.</text>
+	</string>
+	<string id="st_coop_end_hint_host_left">
+		<text>To play on, join again once the host is back in the game.</text>
+	</string>
+	<string id="st_coop_end_title_lost">
+		<text>Connection lost</text>
+	</string>
+	<string id="st_coop_end_text_lost">
+		<text>The host stopped answering, and the connection was lost.</text>
+	</string>
+	<string id="st_coop_end_hint_lost">
+		<text>The network may have dropped on your side or the host's, or the host's game may have closed. Join again once the host is back.</text>
+	</string>
+	<string id="st_coop_end_title_failed">
+		<text>The session was interrupted</text>
+	</string>
+	<string id="st_coop_menu_pending_title">
+		<text>Waiting for the world to load</text>
+	</string>
+	<string id="st_coop_menu_addr_host">
+		<text>Partner's address: your IP, port %s (UDP)</text>
+	</string>
+	<string id="st_coop_menu_new_game">
+		<text>New game</text>
+	</string>
+	<string id="st_coop_menu_play">
+		<text>PLAY</text>
+	</string>
+	<string id="st_coop_menu_saves_n">
+		<text>Saves: %s</text>
+	</string>
+	<string id="st_coop_menu_chronicle">
+		<text>Chronicle</text>
+	</string>
+	<string id="st_coop_menu_fold">
+		<text>Fold</text>
+	</string>
+	<string id="st_coop_menu_sub">
+		<text>%s, saves: %s</text>
+	</string>
+	<string id="st_coop_menu_latest">
+		<text>latest</text>
+	</string>
+	<string id="st_coop_menu_damaged">
+		<text>damaged</text>
+	</string>
+	<string id="st_coop_menu_note_last">
+		<text>The newest save: Play continues from it.</text>
+	</string>
+	<string id="st_coop_menu_note_back">
+		<text>The world goes back to %s. Newer saves stay.</text>
+	</string>
+	<string id="st_coop_menu_note_damaged">
+		<text>This file is damaged and cannot be loaded.</text>
+	</string>
+	<string id="st_coop_menu_note_guest">
+		<text>Only the host can go back.</text>
+	</string>
+	<string id="st_coop_menu_roll">
+		<text>Go back here</text>
+	</string>
+	<string id="st_coop_menu_more_rows">
+		<text>%s more, scroll with the wheel</text>
+	</string>
+	<string id="st_coop_menu_no_saves">
+		<text>No saves yet</text>
+	</string>
+	<string id="st_coop_menu_join_label">
+		<text>Connect to a friend</text>
+	</string>
+	<string id="st_coop_menu_join_hint">
+		<text>address:port</text>
+	</string>
+	<string id="st_coop_menu_go">
+		<text>Enter</text>
+	</string>
+	<string id="st_coop_menu_steam_hint">
+		<text>Through Steam: Shift+Tab, invite a friend</text>
+	</string>
+	<string id="st_coop_menu_empty_title">
+		<text>No games yet</text>
+	</string>
+	<string id="st_coop_menu_empty_text">
+		<text>Create your first game. Its saves gather here, and the map shows where you have been.</text>
+	</string>
+	<string id="st_coop_menu_empty_btn">
+		<text>CREATE A GAME</text>
+	</string>
+	<string id="st_coop_menu_new_title">
+		<text>New game</text>
+	</string>
+	<string id="st_coop_menu_new_text">
+		<text>What is this game called? You can leave it empty.</text>
+	</string>
+	<string id="st_coop_menu_new_ok">
+		<text>Next</text>
+	</string>
+	<string id="st_coop_menu_confirm_title">
+		<text>Go back?</text>
+	</string>
+	<string id="st_coop_menu_confirm_text">
+		<text>Everyone returns to %s, %s. Newer saves stay.</text>
+	</string>
+	<string id="st_coop_menu_game_from">
+		<text>Game of %s</text>
+	</string>
+	<string id="st_coop_menu_game_unnamed">
+		<text>Game without a name</text>
+	</string>
+	<string id="st_coop_menu_err_no_save">
+		<text>This game has no save that can be loaded.</text>
+	</string>
+	<string id="st_coop_menu_month_1">
+		<text>Jan</text>
+	</string>
+	<string id="st_coop_menu_month_2">
+		<text>Feb</text>
+	</string>
+	<string id="st_coop_menu_month_3">
+		<text>Mar</text>
+	</string>
+	<string id="st_coop_menu_month_4">
+		<text>Apr</text>
+	</string>
+	<string id="st_coop_menu_month_5">
+		<text>May</text>
+	</string>
+	<string id="st_coop_menu_month_6">
+		<text>Jun</text>
+	</string>
+	<string id="st_coop_menu_month_7">
+		<text>Jul</text>
+	</string>
+	<string id="st_coop_menu_month_8">
+		<text>Aug</text>
+	</string>
+	<string id="st_coop_menu_month_9">
+		<text>Sep</text>
+	</string>
+	<string id="st_coop_menu_month_10">
+		<text>Oct</text>
+	</string>
+	<string id="st_coop_menu_month_11">
+		<text>Nov</text>
+	</string>
+	<string id="st_coop_menu_month_12">
+		<text>Dec</text>
+	</string>
+	<string id="st_coop_char_title">
+		<text>New character</text>
+	</string>
+	<string id="st_coop_char_info">
+		<text>The host %s has made a new character for you (%s). Pick a faction and starting gear as in a new game: the faction kit is free, the rest is bought with points. How many points you get depends on the host's economy setting.</text>
+	</string>
+	<string id="st_coop_char_color">
+		<text>Your colour</text>
+	</string>
+	<string id="st_coop_char_start">
+		<text>Start: %s, next to the group</text>
+	</string>
+	<string id="st_coop_char_start_near">
+		<text>Start: next to the group</text>
+	</string>
+	<string id="st_coop_char_ready">
+		<text>Press Done when you are ready. Later closes this window; the host will offer it again.</text>
+	</string>
+	<string id="st_coop_char_host">
+		<text>Host:</text>
+	</string>
+	<string id="st_coop_char_eco">
+		<text>Economy:</text>
+	</string>
+	<string id="st_coop_char_points">
+		<text>Points for gear:</text>
+	</string>
+	<string id="st_coop_char_money">
+		<text>Faction money:</text>
+	</string>
+	<string id="st_coop_char_btn_start">
+		<text>Done</text>
+	</string>
+	<string id="st_coop_char_btn_later">
+		<text>Later</text>
+	</string>
+	<string id="st_coop_char_waiting">
+		<text>Waiting for the host...</text>
+	</string>
+	<string id="st_coop_char_done">
+		<text>Your character: %s. Gear and money are in your inventory.</text>
+	</string>
+	<string id="st_coop_char_refused">
+		<text>The host refused the choice: %s</text>
+	</string>
+	<string id="st_coop_char_reason_not_new">
+		<text>your character is already set up</text>
+	</string>
+	<string id="st_coop_char_reason_faction">
+		<text>this faction is not available</text>
+	</string>
+	<string id="st_coop_char_reason_items">
+		<text>the gear is not in this faction's list</text>
+	</string>
+	<string id="st_coop_char_reason_points">
+		<text>not enough points</text>
+	</string>
+	<string id="st_coop_char_reason_no_character">
+		<text>the host has no character for you yet</text>
+	</string>
+	<string id="st_coop_char_reason_busy">
+		<text>the host is busy, try again</text>
+	</string>
+	<string id="st_coop_char_later_hint">
+		<text>The choice window opens again in a minute.</text>
+	</string>
+	<string id="st_coop_char_host_news">
+		<text>%s joined as %s.</text>
+	</string>
+	<string id="st_coop_char_info_join">
+		<text>The host %s makes a new character for you (%s) when you press Done. Pick a faction and starting gear as in a new game: the faction kit is free, the rest is bought with points. How many points you get depends on the host's economy setting. Then you enter the host's world as this faction.</text>
+	</string>
+	<string id="st_coop_char_ready_join">
+		<text>Press Done when you are ready: the host makes your character and sends you the world. Leave ends the session.</text>
+	</string>
+	<string id="st_coop_char_btn_leave">
+		<text>Leave</text>
+	</string>
+	<string id="st_coop_char_where_start">
+		<text>You will appear at: %s</text>
+	</string>
+	<string id="st_coop_char_where_camp">
+		<text>Your faction's base is on another map; you will appear at a %s camp on the host's map</text>
+	</string>
+	<string id="st_coop_char_where_near">
+		<text>You will appear next to the host</text>
+	</string>
+	<string id="st_coop_char_where_camp_or_near">
+		<text>Your faction has no start on the host's map: you will appear at a camp of it there, if the map has one, otherwise next to the host</text>
+	</string>
+	<string id="st_coop_char_info_bare">
+		<text>Hardcore: your character is gone, and the new one starts with nothing - no starting kit and no money (the host has coop_hardcore_new_kit off). Pick the faction you start in.</text>
+	</string>
+	<string id="ui_mm_menu_coop">
+		<text>Co-op</text>
+	</string>
+	<string id="ui_mm_menu_coop_player">
+		<text>Player</text>
+	</string>
+	<string id="ui_mm_menu_coop_session">
+		<text>Session rules</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nick">
+		<text>Nickname</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nick_desc">
+		<text>Your name in co-op: other players see it above your head and in the chat. Applies to the next session.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_host_port">
+		<text>Port for hosting (UDP)</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_host_port_desc">
+		<text>Port your game listens on when you host. 27960 by default; forward it on the router to play over the Internet.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nametags">
+		<text>Names above players</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nametags_desc">
+		<text>Show other players' nicknames above their heads.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nametags_dist">
+		<text>Distance next to the name</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nametags_dist_desc">
+		<text>Add the distance in meters to the name above a player.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_party_hud">
+		<text>Party panel</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_party_hud_desc">
+		<text>Show the other players (health, distance, state) at the bottom left, above your own HUD.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_player_spots">
+		<text>Player markers</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_player_spots_desc">
+		<text>Show the other players on the PDA map and the minimap.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_chat_feed">
+		<text>Chat lines on the HUD</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_chat_feed_desc">
+		<text>Show new chat lines for a few seconds while the chat window is closed.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_actor_voice">
+		<text>Hear other players' voice lines</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_actor_voice_desc">
+		<text>Play nearby players' character voice lines at their in-game position.</text>
+	</string>
+	<string id="st_coop_opt_session_note">
+		<text>These are the host's rules. While you are connected to another player's game his rules apply and these fields are locked; they take effect when you host.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_friendly_fire">
+		<text>Friendly fire</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_friendly_fire_desc">
+		<text>Players can hurt each other.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_share_rewards">
+		<text>Share task rewards</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_share_rewards_desc">
+		<text>Task money is split among the players online instead of going to the one who finished the task.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_death_mode">
+		<text>When a player dies</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_death_mode_desc">
+		<text>Back at camp: a dead player watches his allies for the respawn delay, then stands up at his own camp, with a contusion. Hardcore: the death is final, the player starts again with a new character. Back to the last save: if nobody revives the player, the whole group returns to the last save, nothing is lost, and the host saves and loads as in the stock game. Decided when the game is created.</text>
+	</string>
+	<string id="st_coop_opt_death_hardcore">
+		<text>Hardcore</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_bleedout">
+		<text>Time to revive a downed player, s</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_bleedout_desc">
+		<text>How long a downed player can be revived by others before he dies.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_revive_health">
+		<text>Health after revive</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_revive_health_desc">
+		<text>Health of a player who was revived (1 = full).</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_respawn_delay">
+		<text>Respawn delay, s</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_respawn_delay_desc">
+		<text>Seconds a dead player watches his allies before he stands up at his camp (back-at-camp mode).</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_client_quicksave">
+		<text>Players may ask for a quicksave</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_client_quicksave_desc">
+		<text>A player's quicksave key asks the host to quicksave the game.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_party_fast_travel">
+		<text>Fast travel as a group</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_party_fast_travel_desc">
+		<text>When a player fast travels or goes with a guide, the others on that map are offered to go with him for nothing: only he pays. Off: everybody travels by himself. With split levels one player always travels alone.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_gather_radius">
+		<text>Gathering radius, m</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_gather_radius_desc">
+		<text>Within this distance of an exit (or of the one who called for a trip to another map) going with the group is free; farther it has a fare, when the fare is on.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_sleep_rule">
+		<text>Sleeping</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_sleep_rule_desc">
+		<text>Who decides when a player sleeps or waits: a vote of all players, a vote unless everybody is in a shelter, everybody must gather, or the host alone.</text>
+	</string>
+	<string id="st_coop_opt_sleep_vote">
+		<text>Vote</text>
+	</string>
+	<string id="st_coop_opt_sleep_safe_or_vote">
+		<text>Shelter or vote</text>
+	</string>
+	<string id="st_coop_opt_sleep_gather">
+		<text>Everybody together</text>
+	</string>
+	<string id="st_coop_opt_sleep_host">
+		<text>Host decides</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_sleep_radius">
+		<text>Sleeping together radius, m</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_sleep_radius_desc">
+		<text>How close the players must be for "everybody together".</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_vote_timeout">
+		<text>Vote time, s</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_vote_timeout_desc">
+		<text>A player who does not answer in time votes no.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_teleport_radius">
+		<text>Scripted teleport radius, m</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_teleport_radius_desc">
+		<text>Players this close to a story teleport go along.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_travel_takes_time">
+		<text>Travel takes time</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_travel_takes_time_desc">
+		<text>Off: fast travel and guides do not move the game clock, hunger and tiredness do not grow. On: a group travel moves the clock once, on the host.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_max_skip_hours">
+		<text>Longest time skip, h</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_max_skip_hours_desc">
+		<text>Largest sleep or wait the host accepts from a player.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_money_transfer">
+		<text>Players may give money</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_money_transfer_desc">
+		<text>"Give money" in the inventory menu.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_max_money_transfer">
+		<text>Largest money gift</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_max_money_transfer_desc">
+		<text>The most money one gift may carry.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_give_radius">
+		<text>Give distance, m</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_give_radius_desc">
+		<text>How close a player must be for "Give to" in the inventory menu.</text>
+	</string>
+	<string id="st_coop_ui_kind_archive">
+		<text>archives (db)</text>
+	</string>
+	<string id="st_coop_ui_kind_script">
+		<text>scripts</text>
+	</string>
+	<string id="st_coop_ui_kind_config">
+		<text>configs</text>
+	</string>
+	<string id="st_coop_ui_kind_texture">
+		<text>textures</text>
+	</string>
+	<string id="st_coop_ui_kind_mesh">
+		<text>models/animations</text>
+	</string>
+	<string id="st_coop_ui_kind_sound">
+		<text>sounds</text>
+	</string>
+	<string id="st_coop_ui_kind_other">
+		<text>other files</text>
+	</string>
+	<string id="st_coop_ui_more_log">
+		<text>%s more in the log</text>
+	</string>
+	<string id="st_coop_ui_and_more">
+		<text>... and %s more: %s</text>
+	</string>
+	<string id="st_coop_ui_missing">
+		<text>Missing on your side (the host has them)</text>
+	</string>
+	<string id="st_coop_ui_extra">
+		<text>Extra on your side (the host does not have them)</text>
+	</string>
+	<string id="st_coop_ui_differ">
+		<text>Different version (both have them, the files differ)</text>
+	</string>
+	<string id="st_coop_ui_no_list">
+		<text>The host's list did not arrive; see the log for details.</text>
+	</string>
+	<string id="st_coop_ui_mods_summary">
+		<text>The host refused the connection: your game files are not the same as the host's. Install exactly the same mods in the same versions as the host (or the host matches yours), then connect again. Archives and scripts are listed first: their names usually tell the addon.</text>
+	</string>
+	<string id="st_coop_ui_mods_footer">
+		<text>Full list: %s (lines "missing here", "extra here", "different").</text>
+	</string>
+	<string id="st_coop_ui_mods_title">
+		<text>Your mod list differs from the host's</text>
+	</string>
+	<string id="st_coop_ui_key_what">
+		<text>What it means:</text>
+	</string>
+	<string id="st_coop_ui_key_what_text">
+		<text>The host recognizes players by this key, not by the nickname: a character belongs to its key.</text>
+	</string>
+	<string id="st_coop_ui_key_who">
+		<text>The key is changed by the player whose game folder is the copy, never on the PC whose character must stay. With a new key the host creates a new character.</text>
+	</string>
+	<string id="st_coop_ui_key_same_pc">
+		<text>If the other game with this key is your own second game, close it and connect again.</text>
+	</string>
+	<string id="st_coop_ui_key_file">
+		<text>Key file of this game:</text>
+	</string>
+	<string id="st_coop_ui_host_message">
+		<text>Host message:</text>
+	</string>
+	<string id="st_coop_ui_key_summary">
+		<text>Your player key is the same as the host's or as the key of a player who is in this session right now. This happens when a game folder is copied: the key file is copied with it, and two players cannot share one key.</text>
+	</string>
+	<string id="st_coop_ui_key_title">
+		<text>Your player key matches another player's</text>
+	</string>
+	<string id="st_coop_ui_key_footer">
+		<text>The key is a random file made on the first co-op start. It holds no password or account data.</text>
+	</string>
+	<string id="st_coop_ui_title_default">
+		<text>The host refused the connection</text>
+	</string>
+	<string id="st_coop_ui_title_ProtocolMismatch">
+		<text>Different co-op version</text>
+	</string>
+	<string id="st_coop_ui_title_BuildMismatch">
+		<text>Different RayLink Engine build</text>
+	</string>
+	<string id="st_coop_ui_title_SessionFull">
+		<text>The session is full</text>
+	</string>
+	<string id="st_coop_ui_title_HostNotReady">
+		<text>The host is not ready</text>
+	</string>
+	<string id="st_coop_ui_title_Kicked">
+		<text>Removed from the session</text>
+	</string>
+	<string id="st_coop_ui_title_Timeout">
+		<text>Connection timed out</text>
+	</string>
+	<string id="st_coop_ui_title_Malformed">
+		<text>Connection error</text>
+	</string>
+	<string id="st_coop_ui_hint_not_ready">
+		<text>The host has to be in a loaded game (not in the main menu) to accept players.</text>
+	</string>
+	<string id="st_coop_ui_hint_full">
+		<text>Ask the host to raise the player limit or wait until somebody leaves. Or the host has used up this session's limit of new characters (coop_max_new_characters).</text>
+	</string>
+	<string id="st_coop_ui_hint_build">
+		<text>Install the same RayLink build as the host (both bin\ and gamedata\).</text>
+	</string>
+	<string id="st_coop_ui_reason_code">
+		<text>Reason code: %s</text>
+	</string>
+	<string id="st_coop_opt_locked_note">
+		<text>Co-op: the host sets the locked options of this page while you are connected. Your own values come back when you leave.</text>
+	</string>
+	<string id="st_coop_mm_continue">
+		<text>Continue</text>
+	</string>
+	<string id="st_coop_mm_sub_ret">
+		<text>Back to the Zone</text>
+	</string>
+	<string id="st_coop_mm_sub_new">
+		<text>A single-player game from the start</text>
+	</string>
+	<string id="st_coop_mm_sub_load">
+		<text>Single-player saves</text>
+	</string>
+	<string id="st_coop_mm_sub_save">
+		<text>Write the game down</text>
+	</string>
+	<string id="st_coop_mm_sub_options">
+		<text>Graphics, sound, controls</text>
+	</string>
+	<string id="st_coop_mm_sub_mcm">
+		<text>Settings of the mods</text>
+	</string>
+	<string id="st_coop_mm_sub_originals">
+		<text>The original games of the series</text>
+	</string>
+	<string id="st_coop_mm_sub_quit">
+		<text>To the desktop</text>
+	</string>
+	<string id="st_coop_mm_sub_quit_mm">
+		<text>To the main menu</text>
+	</string>
+	<string id="st_coop_mm_sub_coop">
+		<text>Games: %s, up to %s players</text>
+	</string>
+	<string id="st_coop_mm_sub_coop_none">
+		<text>Up to %s players</text>
+	</string>
+	<string id="st_coop_menu_gap_min">
+		<text>%s min without saves</text>
+	</string>
+	<string id="st_coop_menu_gap_hours">
+		<text>%s h %s min without saves</text>
+	</string>
+	<string id="st_coop_opt_death_rollback">
+		<text>Back to the last save</text>
+	</string>
+	<string id="st_coop_menu_btn_steam_invite">
+		<text>Invite through Steam</text>
+	</string>
+	<string id="st_coop_menu_op_world">
+		<text>The world on the server</text>
+	</string>
+	<string id="st_coop_menu_op_loading">
+		<text>Asking the server for its autosaves...</text>
+	</string>
+	<string id="st_coop_menu_op_refused">
+		<text>The server's autosaves are not available: %s</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_transition_fare">
+		<text>Fare for going with the group from afar</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_transition_fare_desc">
+		<text>When an ally waits at an exit or calls for a trip to another map, a player far from him pays for his yes: the fast travel mod's price for that distance (1.7 RU a metre without the mod). Within the gather radius it is free. The money is taken when the group goes. Off: a yes from anywhere on the map is free.</text>
+	</string>
+	<string id="st_srv_world_from_launcher">
+		<text>This world runs as a server. Start it in the Worlds section of the RayLink launcher.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_hud_parallax_strength">
+		<text>HUD parallax strength</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_hud_parallax_strength_desc">
+		<text>HUD movement when you turn the camera. 100% is the default, 0% turns the effect off.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_hud_detail_key">
+		<text>Co-op: details</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_hud_detail_key_desc">
+		<text>Hold the selected key to see HUD details.</text>
+	</string>
+	<string id="st_coop_key_end">
+		<text>End</text>
+	</string>
+	<string id="st_coop_key_home">
+		<text>Home</text>
+	</string>
+	<string id="st_coop_key_page_up">
+		<text>Page Up</text>
+	</string>
+	<string id="st_coop_key_page_down">
+		<text>Page Down</text>
+	</string>
+	<string id="st_coop_key_insert">
+		<text>Insert</text>
+	</string>
+	<string id="st_coop_key_delete">
+		<text>Delete</text>
+	</string>
+</string_table>

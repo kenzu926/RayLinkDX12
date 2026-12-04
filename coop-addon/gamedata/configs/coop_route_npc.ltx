@@ -1,0 +1,43 @@
+; Anomaly Coop - callback routes of the NPC group (W4 "npc"), read by the engine after configs\coop_route.ltx (same
+; sections and rules, see there). Migrated from coop_domains_npc.ltx (F2 T10); its [coop_npc] settings moved to
+; configs\coop_npc.ltx. The coop_npc_* scripts are view through coop_* of the main file and decide host/client
+; themselves.
+
+; Init callbacks of NPC mods that run on clients too (was [callbacks_always] of coop_domains_npc.ltx).
+[route_callbacks_forced]
+idiots_on_start                  = view   ; Useful Idiots: z_idiots_patches.on_game_start sends it on every machine;
+                                          ; the listeners read their config and register their handlers, which keep
+                                          ; their own file's route. Without it a client never filled xr_combat_ignore's
+                                          ; config and the engine's is_enemy call was FATAL there (2026-10-23)
+
+[route_scripts]
+gameplay_disguise                = owner  ; the player's half of the disguise (outfit -> community, HUD bar, sudden
+                                          ; actions) runs on the player's machine; the NPC half is judged by the host
+                                          ; (coop_npc_disguise). Its npc_on_update never fires for client puppets.
+bind_campfire                    = owner  ; matches on a campfire and the campfire hints are the player's; lighting
+                                          ; goes to the host (coop_npc_world), the flame comes back through coop_objects
+; Useful Idiots' patches of stock host scripts (illish\patches\*.lua, keyed by path since F2 T10, so the stock
+; surge_manager / axr_companions rules no longer reach them). What their idiots_on_start listeners register stays on
+; the host like the stock scripts': surge_manager.lua:146 actor_on_first_update (surge cover cache) and
+; mcm_option_change; axr_companions.lua:223 actor_on_first_update (splits companion squads), npc_on_hit_callback,
+; idiots_on_state_change. The other illish files need no line: their handlers follow the callback (npc_* host,
+; GUI_* view; illish.patches.itms_manager's actor_on_item_take stays owner like the stock itms_manager).
+illish.patches.surge_manager     = host
+illish.patches.axr_companions    = host
+
+; These native wrappers keep the original mod's authority: the process that leads the level, never a client. The general
+; coop_* = view rule must not make an upstream world callback execute on clients merely because we decorated it. A pair does
+; not pass Table::level_behaviour, so host here took the wrapped handler away from a map server with the wrapper.
+[route_pairs]
+npc_on_hit_callback@coop_npc_adapters = level
+npc_on_before_hit@coop_npc_adapters   = level
+monster_on_update@coop_npc_phantoms   = level
+time_event@coop_npc_adapters          = level ; trader_autoinject.timed_update in its wrapper
+; Build 53 put a function of coop_npc_compat in place of grok_bo's hit handlers (the host runs G.A.M.M.A.'s ballistics for a
+; client's bullet). The router tells a handler by the file its function is written in, so that chain (momo_multihit_fix,
+; grok_bo) went from the level's authority to "view" and ran on every client too, inside the check that decides whether his
+; hit is sent at all: momo's "this bullet has hit already" test could drop a client's real hit. As in build 51: the host
+; or the map server of the level, never a client. The other npc_on_before_hit of coop_npc_compat (the peace zone) acts on
+; a host with clients only.
+npc_on_before_hit@coop_npc_compat     = level
+monster_on_before_hit@coop_npc_compat = level

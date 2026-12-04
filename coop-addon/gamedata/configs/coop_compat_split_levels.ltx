@@ -1,0 +1,93 @@
+; Anomaly Coop - F3a multilevel, docs\SPLIT_LEVELS.md section 4: the domain `level`. What an object online on a level does runs on
+; the process that computes that level: the host's process for its level and, with split levels, a map server for each other. Everything else
+; of the world stays `host`: sim_board, smart_terrain, sim_squad_*, tasks_*, warfare*, xr_effects, xr_conditions, the story.
+;
+; These sections are no routes: a route says where a handler runs with one level for everybody, and the generated
+; coop_route_stock.ltx / coop_route_gamma.ltx stay as they are. These lines name, among what runs on the host, what is the behaviour
+; of an online object (xrCoop\coop_routes.h Table::level_behaviour). With coop_split_levels off nothing changes: `level` then runs
+; exactly where `host` does.
+
+[level_callbacks]
+; by the callback: an NPC, a mutant or a physics object does these where it is online
+npc_on_choose_weapon          = level
+npc_on_item_take              = level
+npc_on_item_take_from_box     = level
+npc_on_item_drop              = level
+npc_on_net_spawn              = level
+npc_on_net_destroy            = level
+npc_on_update                 = level
+npc_on_before_hit             = level
+npc_on_hit_callback           = level
+npc_on_death_callback         = level
+npc_on_fighting_actor         = level
+npc_on_weapon_strapped        = level
+npc_on_weapon_unstrapped      = level
+npc_on_weapon_drop            = level
+npc_on_hear_callback          = level
+npc_on_get_all_from_corpse    = level
+npc_on_eval_danger            = level
+npc_shot_dispersion           = level
+anomaly_on_before_activate    = level
+monster_on_update             = level
+monster_on_before_hit         = level
+monster_on_hit_callback       = level
+monster_on_net_spawn          = level
+monster_on_net_destroy        = level
+monster_on_death_callback     = level
+burer_on_before_weapon_drop   = level
+physic_object_on_hit_callback = level
+on_enemy_eval                 = level
+
+[level_scripts]
+; by the script: the stock schemes of online objects (their handlers are time events and the callbacks above)
+axr_beh                = level
+axr_npc_vs_box         = level
+bind_anomaly_field     = level
+bind_anomaly_zone      = level
+bind_container         = level
+bind_crow              = level
+bind_dynamo_hand       = level
+bind_monster           = level
+bind_red_forest_bridge = level
+ph_button              = level
+ph_car                 = level
+ph_door                = level
+ph_idle                = level
+ph_minigun             = level
+sr_light               = level
+sr_timer               = level
+stalker_generic        = level
+state_mgr_animation    = level
+state_mgr_pri_a15      = level
+xr_box                 = level
+xr_campfire_point      = level
+xr_corpse_detection    = level
+xr_cover               = level
+xr_eat_medkit          = level
+xr_gather_items        = level
+xr_hear                = level
+xr_help_wounded        = level
+xr_logic               = level
+xr_motivator           = level
+xr_reach_task          = level
+xr_wounded             = level
+xr_zones               = level
+; what a trader sells: the stock restock runs where he is, so do the injections of GAMMA on its timer and the listeners of trader_on_restock
+; (wpo_loot, coffee, campfire wood, the guns: trader_autoinject.update). NPCs bring their loot to a trader where they walk
+trader_autoinject      = level
+exo_loot               = level
+axr_trade_manager      = level
+; a stock release of a squad's NPC switches it offline first, then this one finishes it on a later frame: without it the NPC left its squad
+; and stayed, and the queue grew
+safe_release_manager   = level
+release_body_manager   = level
+release_item_manager   = level
+logic_enforcer         = level
+; GAMMA's rules on NPCs online on the level; each reads sim:actor() for the level it is on, a map server's ghost stands on its own
+grok_no_npc_friendly_fire = level
+grok_nes               = level
+grok_no_north_faction_in_south = level
+grok_sniper_remover    = level
+xcv_phantoms           = level
+xcv_phantoms_fix       = level
+grok_artefacts_random_spawner = level

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+    <string id="st_coop_trader_pda_value">
+        <text>Вы %d\nГр %s</text>
+    </string>
+    <string id="st_coop_trader_pda_legend_best">
+        <text>Вы / Гр: лучший из игроков в игре. Учтено %d: %s</text>
+    </string>
+    <string id="st_coop_trader_pda_legend_mean_online">
+        <text>Вы / Гр: среднее игроков в игре. Учтено %d: %s</text>
+    </string>
+    <string id="st_coop_trader_pda_legend_mean_recent">
+        <text>Вы / Гр: среднее за 72 игровых часа. Учтено %d: %s</text>
+    </string>
+    <string id="st_coop_trader_pda_best">
+        <text>Лучшее значение: %s</text>
+    </string>
+</string_table>

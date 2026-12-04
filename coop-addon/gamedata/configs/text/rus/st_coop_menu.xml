@@ -1,0 +1,763 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Anomaly Coop: co-op menu, new character, co-op options (scripts\coop_menu*.script). -->
+<string_table>
+	<string id="ui_coop_mm_btn">
+		<text>Кооператив</text>
+	</string>
+	<string id="st_coop_menu_title">
+		<text>КООПЕРАТИВ</text>
+	</string>
+	<string id="st_coop_menu_btn_host_now">
+		<text>Открыть напарникам</text>
+	</string>
+	<string id="st_coop_menu_btn_disconnect">
+		<text>Отключиться</text>
+	</string>
+	<string id="st_coop_menu_btn_cancel">
+		<text>Отменить</text>
+	</string>
+	<string id="st_coop_menu_btn_close">
+		<text>Закрыть</text>
+	</string>
+	<string id="st_coop_menu_host_dead">
+		<text>Твой персонаж мёртв: эту игру не открыть, сначала загрузи сохранение.</text>
+	</string>
+	<string id="st_coop_menu_pending">
+		<text>Сессия откроется на порту %s, как только загрузится игра.</text>
+	</string>
+	<string id="st_coop_menu_join_ingame">
+		<text>Подключение закроет текущую игру: несохранённый прогресс пропадёт.</text>
+	</string>
+	<string id="st_coop_menu_phase_off">
+		<text>Сессия не запущена</text>
+	</string>
+	<string id="st_coop_menu_phase_hosting">
+		<text>Сессия открыта, порт %s</text>
+	</string>
+	<string id="st_coop_menu_phase_connecting">
+		<text>Подключение к %s...</text>
+	</string>
+	<string id="st_coop_menu_phase_handshaked">
+		<text>Хост принял тебя, ждём мир...</text>
+	</string>
+	<string id="st_coop_menu_phase_receiving_world">
+		<text>Загружаем мир хоста...</text>
+	</string>
+	<string id="st_coop_menu_phase_loading_world">
+		<text>Загрузка уровня...</text>
+	</string>
+	<string id="st_coop_menu_phase_live">
+		<text>В мире хоста (%s)</text>
+	</string>
+	<string id="st_coop_menu_players">
+		<text>Игроки: %s из %s</text>
+	</string>
+	<string id="st_coop_menu_you">
+		<text>вы</text>
+	</string>
+	<string id="st_coop_menu_host">
+		<text>хост</text>
+	</string>
+	<string id="st_coop_menu_joining">
+		<text>входит</text>
+	</string>
+	<string id="st_coop_menu_ms">
+		<text>%s мс</text>
+	</string>
+	<string id="st_coop_menu_nobody">
+		<text>Пока никого.</text>
+	</string>
+	<string id="st_coop_menu_error">
+		<text>Ошибка: %s</text>
+	</string>
+	<string id="st_coop_menu_left">
+		<text>Сессия закрыта.</text>
+	</string>
+	<string id="st_coop_menu_err_nick">
+		<text>Задай ник в настройках: Кооператив. 1-32 символа, без кавычек и ;</text>
+	</string>
+	<string id="st_coop_menu_err_port">
+		<text>Задай порт в настройках: Кооператив. Число от 1 до 65535.</text>
+	</string>
+	<string id="st_coop_menu_err_address">
+		<text>Введи адрес хоста: IP или IP:порт.</text>
+	</string>
+	<string id="st_coop_menu_err_busy">
+		<text>Сначала отключись от текущей сессии.</text>
+	</string>
+	<string id="st_coop_menu_reason_ContentMismatch">
+		<text>ваш список модов отличается от хоста</text>
+	</string>
+	<string id="st_coop_menu_reason_BuildMismatch">
+		<text>другая сборка RayLink Engine</text>
+	</string>
+	<string id="st_coop_menu_reason_ProtocolMismatch">
+		<text>другая версия кооператива</text>
+	</string>
+	<string id="st_coop_menu_reason_DuplicateKey">
+		<text>ваш ключ игрока совпадает с ключом хоста или игрока в сессии</text>
+	</string>
+	<string id="st_coop_menu_reason_SessionFull">
+		<text>сессия заполнена</text>
+	</string>
+	<string id="st_coop_menu_reason_HostNotReady">
+		<text>хост не в загруженной игре</text>
+	</string>
+	<string id="st_coop_menu_reason_Kicked">
+		<text>хост удалил вас из сессии</text>
+	</string>
+	<string id="st_coop_menu_reason_Timeout">
+		<text>превышено время ожидания</text>
+	</string>
+	<string id="st_coop_menu_reason_Malformed">
+		<text>ошибка соединения</text>
+	</string>
+	<string id="st_coop_menu_reason_lost">
+		<text>соединение потеряно</text>
+	</string>
+	<string id="st_coop_menu_reason_start">
+		<text>не удалось начать</text>
+	</string>
+	<string id="st_coop_menu_reason_host_left">
+		<text>хост остановил игру</text>
+	</string>
+	<string id="st_coop_end_title_host_left">
+		<text>Хост остановил игру</text>
+	</string>
+	<string id="st_coop_end_text_host_left">
+		<text>Хост завершил сессию, и вы вернулись в главное меню.</text>
+	</string>
+	<string id="st_coop_end_hint_host_left">
+		<text>Чтобы продолжить, подключитесь снова, когда хост вернётся в игру.</text>
+	</string>
+	<string id="st_coop_end_title_lost">
+		<text>Соединение потеряно</text>
+	</string>
+	<string id="st_coop_end_text_lost">
+		<text>Хост перестал отвечать, и связь оборвалась.</text>
+	</string>
+	<string id="st_coop_end_hint_lost">
+		<text>Возможно, пропала сеть у вас или у хоста либо игра хоста закрылась. Подключитесь снова, когда хост вернётся.</text>
+	</string>
+	<string id="st_coop_end_title_failed">
+		<text>Сессия прервана</text>
+	</string>
+	<string id="st_coop_menu_pending_title">
+		<text>Ждём загрузки мира</text>
+	</string>
+	<string id="st_coop_menu_addr_host">
+		<text>Адрес для напарника: твой IP, порт %s (UDP)</text>
+	</string>
+	<string id="st_coop_menu_new_game">
+		<text>Новая игра</text>
+	</string>
+	<string id="st_coop_menu_play">
+		<text>ИГРАТЬ</text>
+	</string>
+	<string id="st_coop_menu_saves_n">
+		<text>Сохранения: %s</text>
+	</string>
+	<string id="st_coop_menu_chronicle">
+		<text>Хроника</text>
+	</string>
+	<string id="st_coop_menu_fold">
+		<text>Свернуть</text>
+	</string>
+	<string id="st_coop_menu_sub">
+		<text>%s, сохранений: %s</text>
+	</string>
+	<string id="st_coop_menu_latest">
+		<text>последнее</text>
+	</string>
+	<string id="st_coop_menu_damaged">
+		<text>повреждено</text>
+	</string>
+	<string id="st_coop_menu_note_last">
+		<text>Самое новое сохранение: «Играть» продолжит с него.</text>
+	</string>
+	<string id="st_coop_menu_note_back">
+		<text>Мир вернётся к %s. Новые сохранения не удаляются.</text>
+	</string>
+	<string id="st_coop_menu_note_damaged">
+		<text>Этот файл повреждён, его не загрузить.</text>
+	</string>
+	<string id="st_coop_menu_note_guest">
+		<text>Откатиться может только хост.</text>
+	</string>
+	<string id="st_coop_menu_roll">
+		<text>Откатиться сюда</text>
+	</string>
+	<string id="st_coop_menu_more_rows">
+		<text>ещё %s, крутите колёсико</text>
+	</string>
+	<string id="st_coop_menu_no_saves">
+		<text>Сохранений пока нет</text>
+	</string>
+	<string id="st_coop_menu_join_label">
+		<text>Подключиться к другу</text>
+	</string>
+	<string id="st_coop_menu_join_hint">
+		<text>адрес:порт</text>
+	</string>
+	<string id="st_coop_menu_go">
+		<text>Войти</text>
+	</string>
+	<string id="st_coop_menu_steam_hint">
+		<text>Через Steam: Shift+Tab, пригласить друга</text>
+	</string>
+	<string id="st_coop_menu_empty_title">
+		<text>Пока ни одной игры</text>
+	</string>
+	<string id="st_coop_menu_empty_text">
+		<text>Создайте первую игру. Здесь будут копиться её сохранения, а на карте появится ваш маршрут.</text>
+	</string>
+	<string id="st_coop_menu_empty_btn">
+		<text>СОЗДАТЬ ИГРУ</text>
+	</string>
+	<string id="st_coop_menu_new_title">
+		<text>Новая игра</text>
+	</string>
+	<string id="st_coop_menu_new_text">
+		<text>Как назвать игру? Можно оставить пустым.</text>
+	</string>
+	<string id="st_coop_menu_new_ok">
+		<text>Дальше</text>
+	</string>
+	<string id="st_coop_menu_confirm_title">
+		<text>Откатиться?</text>
+	</string>
+	<string id="st_coop_menu_confirm_text">
+		<text>Все вернутся к %s, %s. Новые сохранения не удаляются.</text>
+	</string>
+	<string id="st_coop_menu_game_from">
+		<text>Игра от %s</text>
+	</string>
+	<string id="st_coop_menu_game_unnamed">
+		<text>Игра без названия</text>
+	</string>
+	<string id="st_coop_menu_err_no_save">
+		<text>У этой игры нет сохранения, которое можно загрузить.</text>
+	</string>
+	<string id="st_coop_menu_month_1">
+		<text>янв</text>
+	</string>
+	<string id="st_coop_menu_month_2">
+		<text>фев</text>
+	</string>
+	<string id="st_coop_menu_month_3">
+		<text>мар</text>
+	</string>
+	<string id="st_coop_menu_month_4">
+		<text>апр</text>
+	</string>
+	<string id="st_coop_menu_month_5">
+		<text>мая</text>
+	</string>
+	<string id="st_coop_menu_month_6">
+		<text>июн</text>
+	</string>
+	<string id="st_coop_menu_month_7">
+		<text>июл</text>
+	</string>
+	<string id="st_coop_menu_month_8">
+		<text>авг</text>
+	</string>
+	<string id="st_coop_menu_month_9">
+		<text>сен</text>
+	</string>
+	<string id="st_coop_menu_month_10">
+		<text>окт</text>
+	</string>
+	<string id="st_coop_menu_month_11">
+		<text>ноя</text>
+	</string>
+	<string id="st_coop_menu_month_12">
+		<text>дек</text>
+	</string>
+	<string id="st_coop_char_title">
+		<text>Новый персонаж</text>
+	</string>
+	<string id="st_coop_char_info">
+		<text>Хост %s создал для вас нового персонажа (%s). Выберите группировку и стартовое снаряжение, как в новой игре: набор группировки выдаётся бесплатно, остальное покупается за очки. Сколько очков - зависит от экономики у хоста.</text>
+	</string>
+	<string id="st_coop_char_color">
+		<text>Ваш цвет</text>
+	</string>
+	<string id="st_coop_char_start">
+		<text>Старт: %s, рядом с группой</text>
+	</string>
+	<string id="st_coop_char_start_near">
+		<text>Старт: рядом с группой</text>
+	</string>
+	<string id="st_coop_char_ready">
+		<text>Когда будете готовы, нажмите «Готово». «Позже» закроет окно - хост предложит выбор снова.</text>
+	</string>
+	<string id="st_coop_char_host">
+		<text>Хост:</text>
+	</string>
+	<string id="st_coop_char_eco">
+		<text>Экономика:</text>
+	</string>
+	<string id="st_coop_char_points">
+		<text>Очки на снаряжение:</text>
+	</string>
+	<string id="st_coop_char_money">
+		<text>Деньги группировки:</text>
+	</string>
+	<string id="st_coop_char_btn_start">
+		<text>Готово</text>
+	</string>
+	<string id="st_coop_char_btn_later">
+		<text>Позже</text>
+	</string>
+	<string id="st_coop_char_waiting">
+		<text>Ждём ответа хоста...</text>
+	</string>
+	<string id="st_coop_char_done">
+		<text>Ваш персонаж: %s. Снаряжение и деньги - в инвентаре.</text>
+	</string>
+	<string id="st_coop_char_refused">
+		<text>Хост отклонил выбор: %s</text>
+	</string>
+	<string id="st_coop_char_reason_not_new">
+		<text>персонаж уже создан</text>
+	</string>
+	<string id="st_coop_char_reason_faction">
+		<text>эта группировка недоступна</text>
+	</string>
+	<string id="st_coop_char_reason_items">
+		<text>этого снаряжения нет в списке группировки</text>
+	</string>
+	<string id="st_coop_char_reason_points">
+		<text>не хватает очков</text>
+	</string>
+	<string id="st_coop_char_reason_no_character">
+		<text>у хоста ещё нет вашего персонажа</text>
+	</string>
+	<string id="st_coop_char_reason_busy">
+		<text>хост занят, попробуйте ещё раз</text>
+	</string>
+	<string id="st_coop_char_later_hint">
+		<text>Окно выбора откроется снова через минуту.</text>
+	</string>
+	<string id="st_coop_char_host_news">
+		<text>%s теперь в группировке: %s.</text>
+	</string>
+	<string id="st_coop_char_info_join">
+		<text>Хост %s создаст для вас нового персонажа (%s), когда вы нажмёте «Готово». Выберите группировку и стартовое снаряжение, как в новой игре: набор группировки выдаётся бесплатно, остальное покупается за очки. Сколько очков - зависит от экономики у хоста. Затем вы войдёте в мир хоста в этой группировке.</text>
+	</string>
+	<string id="st_coop_char_ready_join">
+		<text>Когда будете готовы, нажмите «Готово»: хост создаст персонажа и пришлёт мир. «Отключиться» - выйти из сессии.</text>
+	</string>
+	<string id="st_coop_char_btn_leave">
+		<text>Отключиться</text>
+	</string>
+	<string id="st_coop_char_where_start">
+		<text>Появишься: %s</text>
+	</string>
+	<string id="st_coop_char_where_camp">
+		<text>База вашей группировки на другой карте - появишься в её лагере на карте хоста</text>
+	</string>
+	<string id="st_coop_char_where_near">
+		<text>Появишься рядом с хостом</text>
+	</string>
+	<string id="st_coop_char_where_camp_or_near">
+		<text>На карте хоста нет старта вашей группировки: появишься в её лагере, если он на карте есть, иначе рядом с хостом</text>
+	</string>
+	<string id="st_coop_char_info_bare">
+		<text>Хардкор: ваш персонаж погиб, а новый начинает ни с чем - без стартового снаряжения и без денег (у хоста выключено coop_hardcore_new_kit). Выберите группировку, в которой начнёте.</text>
+	</string>
+	<string id="ui_mm_menu_coop">
+		<text>Кооператив</text>
+	</string>
+	<string id="ui_mm_menu_coop_player">
+		<text>Игрок</text>
+	</string>
+	<string id="ui_mm_menu_coop_session">
+		<text>Правила сессии</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nick">
+		<text>Ник</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nick_desc">
+		<text>Ваше имя в кооперативе: его видят над головой и в чате. Действует со следующей сессии.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_host_port">
+		<text>Порт для создания игры (UDP)</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_host_port_desc">
+		<text>Порт, на котором ваша игра ждёт игроков, когда вы хост. По умолчанию 27960; для игры через интернет пробросьте его на роутере.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nametags">
+		<text>Имена над игроками</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nametags_desc">
+		<text>Показывать ники других игроков над головой.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nametags_dist">
+		<text>Расстояние рядом с именем</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_nametags_dist_desc">
+		<text>Добавлять к имени над игроком расстояние в метрах.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_party_hud">
+		<text>Панель группы</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_party_hud_desc">
+		<text>Показывать других игроков (здоровье, расстояние, состояние) слева внизу, над своим HUD.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_player_spots">
+		<text>Метки игроков</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_player_spots_desc">
+		<text>Показывать других игроков на карте КПК и миникарте.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_chat_feed">
+		<text>Строки чата на экране</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_chat_feed_desc">
+		<text>Показывать новые строки чата несколько секунд, пока окно чата закрыто.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_actor_voice">
+		<text>Слышать реплики других игроков</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_actor_voice_desc">
+		<text>Воспроизводить реплики ближайших игроков от их персонажей.</text>
+	</string>
+	<string id="st_coop_opt_session_note">
+		<text>Это правила хоста. Пока вы подключены к чужой игре, действуют правила хоста, а эти поля заблокированы; ваши значения работают, когда хост - вы.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_friendly_fire">
+		<text>Огонь по своим</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_friendly_fire_desc">
+		<text>Игроки могут ранить друг друга.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_share_rewards">
+		<text>Делить награды за задания</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_share_rewards_desc">
+		<text>Деньги за задание делятся между игроками в сети, а не достаются тому, кто его сдал.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_death_mode">
+		<text>Когда игрок погибает</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_death_mode_desc">
+		<text>Возврат на привал: погибший игрок смотрит за союзниками, пока идёт задержка, и встаёт на своём привале с контузией. Откат к сохранению: если игрока не подняли, вся группа возвращается к последнему сохранению, ничего не теряется, а хост сохраняет и загружает как в обычной игре. Хардкор: смерть окончательна, игрок начинает заново новым персонажем.</text>
+	</string>
+	<string id="st_coop_opt_death_hardcore">
+		<text>Хардкор</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_bleedout">
+		<text>Время на помощь раненому, с</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_bleedout_desc">
+		<text>Сколько секунд раненого можно поднять, прежде чем он погибнет.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_revive_health">
+		<text>Здоровье после помощи</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_revive_health_desc">
+		<text>Здоровье поднятого игрока (1 - полное).</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_respawn_delay">
+		<text>Задержка возрождения, с</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_respawn_delay_desc">
+		<text>Сколько секунд погибший игрок смотрит за союзниками, прежде чем встанет на своём привале (режим «Возврат на привал»).</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_client_quicksave">
+		<text>Игроки могут просить быстрое сохранение</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_client_quicksave_desc">
+		<text>Клавиша быстрого сохранения у игрока просит хоста сохранить игру.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_party_fast_travel">
+		<text>Быстрое перемещение группой</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_party_fast_travel_desc">
+		<text>Когда один игрок быстро перемещается или уходит с проводником, остальным на этой карте предлагают отправиться с ним бесплатно: платит только он. Выключено: каждый перемещается сам. На раздельных картах всегда перемещается один игрок.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_gather_radius">
+		<text>Радиус сбора, м</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_gather_radius_desc">
+		<text>Ближе этого расстояния к выходу с карты (или к тому, кто позвал в поездку на другую карту) идти с группой бесплатно; дальше — за плату, если она включена.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_sleep_rule">
+		<text>Сон</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_sleep_rule_desc">
+		<text>Кто решает, когда игрок спит или ждёт: голосование всех, голосование, если не все в укрытии, сбор всех вместе или только хост.</text>
+	</string>
+	<string id="st_coop_opt_sleep_vote">
+		<text>Голосование</text>
+	</string>
+	<string id="st_coop_opt_sleep_safe_or_vote">
+		<text>Укрытие или голосование</text>
+	</string>
+	<string id="st_coop_opt_sleep_gather">
+		<text>Все вместе</text>
+	</string>
+	<string id="st_coop_opt_sleep_host">
+		<text>Решает хост</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_sleep_radius">
+		<text>Радиус сна вместе, м</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_sleep_radius_desc">
+		<text>Насколько близко должны быть игроки для режима "все вместе".</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_vote_timeout">
+		<text>Время голосования, с</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_vote_timeout_desc">
+		<text>Кто не ответил вовремя, голосует "нет".</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_teleport_radius">
+		<text>Радиус сюжетного телепорта, м</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_teleport_radius_desc">
+		<text>Игроки рядом с сюжетным телепортом перемещаются вместе.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_travel_takes_time">
+		<text>Перемещение занимает время</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_travel_takes_time_desc">
+		<text>Выключено: быстрое перемещение и проводники не двигают игровые часы, голод и усталость не растут. Включено: перемещение группы двигает часы один раз, у хоста.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_max_skip_hours">
+		<text>Наибольший пропуск времени, ч</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_max_skip_hours_desc">
+		<text>Самый долгий сон или ожидание, которое хост примет от игрока.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_money_transfer">
+		<text>Игроки могут дарить деньги</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_money_transfer_desc">
+		<text>Пункт "Дать денег" в меню инвентаря.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_max_money_transfer">
+		<text>Наибольший подарок</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_max_money_transfer_desc">
+		<text>Сколько денег можно передать за раз.</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_give_radius">
+		<text>Дистанция передачи, м</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_give_radius_desc">
+		<text>Насколько близко должен быть игрок для пункта "Отдать" в меню инвентаря.</text>
+	</string>
+	<string id="st_coop_ui_kind_archive">
+		<text>архивы (db)</text>
+	</string>
+	<string id="st_coop_ui_kind_script">
+		<text>скрипты</text>
+	</string>
+	<string id="st_coop_ui_kind_config">
+		<text>конфиги</text>
+	</string>
+	<string id="st_coop_ui_kind_texture">
+		<text>текстуры</text>
+	</string>
+	<string id="st_coop_ui_kind_mesh">
+		<text>модели/анимации</text>
+	</string>
+	<string id="st_coop_ui_kind_sound">
+		<text>звуки</text>
+	</string>
+	<string id="st_coop_ui_kind_other">
+		<text>прочие файлы</text>
+	</string>
+	<string id="st_coop_ui_more_log">
+		<text>ещё %s - в логе</text>
+	</string>
+	<string id="st_coop_ui_and_more">
+		<text>... и ещё %s: %s</text>
+	</string>
+	<string id="st_coop_ui_missing">
+		<text>Нет у вас (есть у хоста)</text>
+	</string>
+	<string id="st_coop_ui_extra">
+		<text>Лишнее у вас (у хоста нет)</text>
+	</string>
+	<string id="st_coop_ui_differ">
+		<text>Другая версия (есть у обоих, файлы отличаются)</text>
+	</string>
+	<string id="st_coop_ui_no_list">
+		<text>Список хоста не пришёл; подробности в логе.</text>
+	</string>
+	<string id="st_coop_ui_mods_summary">
+		<text>Хост отказал в подключении: ваши файлы игры не совпадают с файлами хоста. Установите те же моды тех же версий, что у хоста (или пусть хост подстроится под вас), и подключитесь снова. Архивы и скрипты идут первыми: по их именам обычно видно аддон.</text>
+	</string>
+	<string id="st_coop_ui_mods_footer">
+		<text>Полный список: %s (строки "missing here", "extra here", "different").</text>
+	</string>
+	<string id="st_coop_ui_mods_title">
+		<text>Ваш список модов отличается от хоста</text>
+	</string>
+	<string id="st_coop_ui_key_what">
+		<text>Что это значит:</text>
+	</string>
+	<string id="st_coop_ui_key_what_text">
+		<text>Хост узнаёт игроков по этому ключу, а не по нику: персонаж привязан к ключу.</text>
+	</string>
+	<string id="st_coop_ui_key_who">
+		<text>Ключ меняет тот, чья папка игры - копия, и никогда на ПК, чей персонаж должен остаться. С новым ключом хост создаст нового персонажа.</text>
+	</string>
+	<string id="st_coop_ui_key_same_pc">
+		<text>Если другая игра с этим ключом - ваша же вторая копия, закройте её и подключитесь снова.</text>
+	</string>
+	<string id="st_coop_ui_key_file">
+		<text>Файл ключа этой игры:</text>
+	</string>
+	<string id="st_coop_ui_host_message">
+		<text>Сообщение хоста:</text>
+	</string>
+	<string id="st_coop_ui_key_summary">
+		<text>Ваш ключ игрока совпадает с ключом хоста или игрока, который сейчас в сессии. Так бывает, если папку игры скопировали: файл ключа копируется вместе с ней, а один ключ на двоих нельзя.</text>
+	</string>
+	<string id="st_coop_ui_key_title">
+		<text>Ваш ключ игрока совпадает с чужим</text>
+	</string>
+	<string id="st_coop_ui_key_footer">
+		<text>Ключ - случайный файл, созданный при первом запуске кооператива. В нём нет паролей и данных аккаунтов.</text>
+	</string>
+	<string id="st_coop_ui_title_default">
+		<text>Хост отказал в подключении</text>
+	</string>
+	<string id="st_coop_ui_title_ProtocolMismatch">
+		<text>Другая версия кооператива</text>
+	</string>
+	<string id="st_coop_ui_title_BuildMismatch">
+		<text>Другая сборка RayLink Engine</text>
+	</string>
+	<string id="st_coop_ui_title_SessionFull">
+		<text>Сессия заполнена</text>
+	</string>
+	<string id="st_coop_ui_title_HostNotReady">
+		<text>Хост не готов</text>
+	</string>
+	<string id="st_coop_ui_title_Kicked">
+		<text>Вас удалили из сессии</text>
+	</string>
+	<string id="st_coop_ui_title_Timeout">
+		<text>Превышено время ожидания</text>
+	</string>
+	<string id="st_coop_ui_title_Malformed">
+		<text>Ошибка соединения</text>
+	</string>
+	<string id="st_coop_ui_hint_not_ready">
+		<text>Чтобы принимать игроков, хост должен быть в загруженной игре, а не в главном меню.</text>
+	</string>
+	<string id="st_coop_ui_hint_full">
+		<text>Попросите хоста увеличить лимит игроков или дождитесь, пока кто-то выйдет. Или хост исчерпал лимит новых персонажей за сессию (coop_max_new_characters).</text>
+	</string>
+	<string id="st_coop_ui_hint_build">
+		<text>Установите ту же сборку RayLink, что у хоста (и bin\, и gamedata\).</text>
+	</string>
+	<string id="st_coop_ui_reason_code">
+		<text>Код причины: %s</text>
+	</string>
+	<string id="st_coop_opt_locked_note">
+		<text>Кооператив: заблокированные опции этой страницы задаёт хост, пока вы подключены. Ваши значения вернутся после выхода.</text>
+	</string>
+	<string id="st_coop_mm_continue">
+		<text>Продолжить</text>
+	</string>
+	<string id="st_coop_mm_sub_ret">
+		<text>Назад в Зону</text>
+	</string>
+	<string id="st_coop_mm_sub_new">
+		<text>Одиночная игра с начала</text>
+	</string>
+	<string id="st_coop_mm_sub_load">
+		<text>Сохранения одиночной игры</text>
+	</string>
+	<string id="st_coop_mm_sub_save">
+		<text>Записать игру</text>
+	</string>
+	<string id="st_coop_mm_sub_options">
+		<text>Графика, звук, управление</text>
+	</string>
+	<string id="st_coop_mm_sub_mcm">
+		<text>Настройки модов</text>
+	</string>
+	<string id="st_coop_mm_sub_originals">
+		<text>Оригинальные игры серии</text>
+	</string>
+	<string id="st_coop_mm_sub_quit">
+		<text>На рабочий стол</text>
+	</string>
+	<string id="st_coop_mm_sub_quit_mm">
+		<text>В главное меню</text>
+	</string>
+	<string id="st_coop_mm_sub_coop">
+		<text>Игр: %s, до %s игроков</text>
+	</string>
+	<string id="st_coop_mm_sub_coop_none">
+		<text>До %s игроков</text>
+	</string>
+	<string id="st_coop_menu_gap_min">
+		<text>%s мин без сохранений</text>
+	</string>
+	<string id="st_coop_menu_gap_hours">
+		<text>%s ч %s мин без сохранений</text>
+	</string>
+	<string id="st_coop_opt_death_rollback">
+		<text>Откат к сохранению</text>
+	</string>
+	<string id="st_coop_menu_btn_steam_invite">
+		<text>Пригласить через Steam</text>
+	</string>
+	<string id="st_coop_menu_op_world">
+		<text>Мир на сервере</text>
+	</string>
+	<string id="st_coop_menu_op_loading">
+		<text>Запрашиваем у сервера его автосохранения...</text>
+	</string>
+	<string id="st_coop_menu_op_refused">
+		<text>Автосохранения сервера недоступны: %s</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_transition_fare">
+		<text>Плата за переход с группой издалека</text>
+	</string>
+	<string id="ui_mm_coop_coop_session_transition_fare_desc">
+		<text>Когда союзник ждёт у выхода с карты или зовёт в поездку на другую карту, игрок вдали от него платит за согласие идти вместе: по цене мода быстрых перемещений за это расстояние (без мода — 1,7 руб. за метр). Ближе радиуса сбора — бесплатно. Деньги списываются в момент перехода. Выключено: согласие из любой точки карты бесплатно.</text>
+	</string>
+	<string id="st_srv_world_from_launcher">
+		<text>Этот мир работает как сервер. Запустите его в лаунчере RayLink, раздел «Миры».</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_hud_parallax_strength">
+		<text>Сила параллакса HUD</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_hud_parallax_strength_desc">
+		<text>Смещение HUD при повороте камеры. 100% — значение по умолчанию, 0% отключает эффект.</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_hud_detail_key">
+		<text>Кооп: подробно</text>
+	</string>
+	<string id="ui_mm_coop_coop_player_hud_detail_key_desc">
+		<text>Удерживайте выбранную клавишу, чтобы увидеть подробности HUD.</text>
+	</string>
+	<string id="st_coop_key_end">
+		<text>End</text>
+	</string>
+	<string id="st_coop_key_home">
+		<text>Home</text>
+	</string>
+	<string id="st_coop_key_page_up">
+		<text>Page Up</text>
+	</string>
+	<string id="st_coop_key_page_down">
+		<text>Page Down</text>
+	</string>
+	<string id="st_coop_key_insert">
+		<text>Insert</text>
+	</string>
+	<string id="st_coop_key_delete">
+		<text>Delete</text>
+	</string>
+</string_table>

@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Anomaly Coop - economy group (W4): group travel, time skips, giving money and items; trade refusals the engine shows (coop_trade.cpp). -->
+<string_table>
+	<string id="st_coop_eco_travel_far">
+		<text>Для перемещения все игроки должны быть не дальше %d м (далеко: %s).</text>
+	</string>
+	<string id="st_coop_eco_time_skipped">
+		<text>%s: прошло %d ч %02d мин (%s).</text>
+	</string>
+	<string id="st_coop_eco_kind_sleep">
+		<text>сон</text>
+	</string>
+	<string id="st_coop_eco_kind_wait">
+		<text>ожидание</text>
+	</string>
+	<string id="st_coop_eco_kind_travel">
+		<text>переход</text>
+	</string>
+	<string id="st_coop_eco_waiting_group">
+		<text>Спрашиваем группу...</text>
+	</string>
+	<string id="st_coop_eco_vote_sleep">
+		<text>%s хочет поспать %d ч. Согласны?</text>
+	</string>
+	<string id="st_coop_eco_vote_wait">
+		<text>%s хочет переждать время. Согласны?</text>
+	</string>
+	<string id="st_coop_eco_deny_host_only">
+		<text>В этой сессии пропускать время может только хост.</text>
+	</string>
+	<string id="st_coop_eco_deny_far">
+		<text>Чтобы поспать, все должны быть рядом (далеко: %s).</text>
+	</string>
+	<string id="st_coop_eco_deny_no">
+		<text>%s не хочет пропускать время.</text>
+	</string>
+	<string id="st_coop_eco_deny_timeout">
+		<text>Нет ответа от: %s.</text>
+	</string>
+	<string id="st_coop_eco_deny_left">
+		<text>Голосование отменено (%s вышел).</text>
+	</string>
+	<string id="st_coop_eco_deny_busy">
+		<text>Другой пропуск времени ещё решается.</text>
+	</string>
+	<string id="st_coop_eco_deny_bad">
+		<text>Хост отклонил пропуск времени.</text>
+	</string>
+	<string id="st_coop_eco_currency">
+		<text>руб.</text>
+	</string>
+	<string id="st_coop_eco_give_to">
+		<text>Передать %s</text>
+	</string>
+	<string id="st_coop_eco_give_uses">
+		<text>(%d исп.)</text>
+	</string>
+	<string id="st_coop_eco_item_given">
+		<text>%s передано игроку %s.</text>
+	</string>
+	<string id="st_coop_eco_item_in">
+		<text>%s передал вам: %s.</text>
+	</string>
+	<string id="st_coop_eco_item_in_more">
+		<text>%s и ещё %d</text>
+	</string>
+	<string id="st_coop_eco_give_btn">
+		<text>Передать</text>
+	</string>
+	<string id="st_coop_eco_give_whom">
+		<text>Кому: %s</text>
+	</string>
+	<string id="st_coop_eco_item_count">
+		<text>%s x%d</text>
+	</string>
+	<string id="st_coop_eco_give_nothing">
+		<text>Отдавать уже нечего.</text>
+	</string>
+	<string id="st_coop_eco_give_far">
+		<text>%s слишком далеко.</text>
+	</string>
+	<string id="st_coop_eco_part_refused">
+		<text>%s x%d не дошло до %s: %s. Патроны вернулись.</text>
+	</string>
+	<string id="st_coop_eco_part_why_far">
+		<text>слишком далеко</text>
+	</string>
+	<string id="st_coop_eco_part_why_gone">
+		<text>игрока нет в игре</text>
+	</string>
+	<string id="st_coop_eco_part_why_rate">
+		<text>слишком много передач сразу</text>
+	</string>
+	<string id="st_coop_eco_part_why_box">
+		<text>пачка у хоста уже не ваша</text>
+	</string>
+	<string id="st_coop_eco_part_why_count">
+		<text>в пачку столько не помещается</text>
+	</string>
+	<string id="st_coop_eco_part_why_spawn">
+		<text>хост не смог создать пачку</text>
+	</string>
+	<string id="st_coop_eco_part_why_bad">
+		<text>неверный запрос</text>
+	</string>
+	<string id="st_coop_eco_give_money_to">
+		<text>Дать денег: %s...</text>
+	</string>
+	<string id="st_coop_eco_money_all">
+		<text>Все (%s)</text>
+	</string>
+	<string id="st_coop_eco_money_out">
+		<text>Вы передали %s игроку %s.</text>
+	</string>
+	<string id="st_coop_eco_money_refused">
+		<text>Перевод отклонён: %s.</text>
+	</string>
+	<string id="st_coop_eco_money_why_gone">
+		<text>получателя нет в игре</text>
+	</string>
+	<string id="st_coop_eco_money_why_bad">
+		<text>перевод невозможен</text>
+	</string>
+	<string id="st_coop_eco_money_why_poor">
+		<text>не хватает денег</text>
+	</string>
+	<string id="st_coop_eco_money_why_full">
+		<text>у получателя не поместится столько</text>
+	</string>
+	<string id="st_coop_eco_money_why_nochar">
+		<text>у вас ещё нет персонажа</text>
+	</string>
+	<string id="st_coop_eco_money_why_world">
+		<text>вы ещё не в мире хоста</text>
+	</string>
+	<string id="st_coop_eco_money_in">
+		<text>%s передал вам %s.</text>
+	</string>
+	<string id="st_coop_eco_money_in_n">
+		<text>%s передал вам %s (x%d).</text>
+	</string>
+	<string id="st_coop_eco_money_in_many">
+		<text>Игроки передали вам %s (x%d).</text>
+	</string>
+	<string id="st_coop_eco_money_refused_to">
+		<text>Перевод %s игроку %s отклонён: %s.</text>
+	</string>
+	<string id="st_coop_eco_money_refused_amount">
+		<text>Перевод %s отклонён: %s.</text>
+	</string>
+	<string id="st_coop_eco_money_host_gain">
+		<text>Хост не зачислил %s: %s.</text>
+	</string>
+	<string id="st_coop_eco_money_host_spend">
+		<text>Хост не принял платёж %s: %s.</text>
+	</string>
+	<string id="st_coop_eco_money_somebody">
+		<text>другой игрок</text>
+	</string>
+	<string id="st_coop_eco_money_why_cap">
+		<text>достигнут предел денег, заданный хостом</text>
+	</string>
+	<string id="st_coop_eco_money_why_allowance">
+		<text>достигнут лимит дохода, заданный хостом</text>
+	</string>
+	<string id="st_coop_eco_money_why_off">
+		<text>передача денег в этой сессии выключена</text>
+	</string>
+	<string id="st_coop_eco_money_why_limit">
+		<text>больше, чем хост разрешает за один раз</text>
+	</string>
+	<string id="st_coop_eco_money_why_rate">
+		<text>слишком много переводов подряд, подождите</text>
+	</string>
+	<string id="st_coop_eco_money_off">
+		<text>В этой сессии передача денег выключена.</text>
+	</string>
+	<string id="st_coop_eco_money_none">
+		<text>Нет денег для передачи.</text>
+	</string>
+	<string id="st_coop_eco_money_no_target">
+		<text>Этого игрока нет рядом.</text>
+	</string>
+	<string id="st_coop_trade_no_money">
+		<text>Сделка не состоялась: не хватает денег</text>
+	</string>
+	<string id="st_coop_trade_trader_no_money">
+		<text>Сделка не состоялась: у торговца не хватает денег</text>
+	</string>
+	<string id="st_coop_trade_too_far">
+		<text>Сделка не состоялась: вы слишком далеко от торговца</text>
+	</string>
+	<string id="st_coop_trade_no_trader">
+		<text>Сделка не состоялась: торговец сейчас не торгует</text>
+	</string>
+	<string id="st_coop_trade_not_traded">
+		<text>Сделка не состоялась: торговец не торгует этим предметом</text>
+	</string>
+	<string id="st_coop_trade_failed">
+		<text>Сделка не состоялась: товара больше нет</text>
+	</string>
+	<string id="st_coop_eco_travel_offer">
+		<text>%s быстро перемещается, это в %d м от вас. Отправиться вместе с ним? Для вас это бесплатно.</text>
+	</string>
+	<string id="st_coop_eco_guide_offer">
+		<text>%s уходит с проводником, это в %d м от вас. Отправиться вместе с ним? Для вас это бесплатно.</text>
+	</string>
+</string_table>

@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Anomaly Coop - economy group (W4): group travel, time skips, giving money and items; trade refusals the engine shows (coop_trade.cpp). -->
+<string_table>
+	<string id="st_coop_eco_travel_far">
+		<text>All players must be within %d m to travel (far: %s).</text>
+	</string>
+	<string id="st_coop_eco_time_skipped">
+		<text>%s: %d h %02d min passed (%s).</text>
+	</string>
+	<string id="st_coop_eco_kind_sleep">
+		<text>sleep</text>
+	</string>
+	<string id="st_coop_eco_kind_wait">
+		<text>waiting</text>
+	</string>
+	<string id="st_coop_eco_kind_travel">
+		<text>travel</text>
+	</string>
+	<string id="st_coop_eco_waiting_group">
+		<text>Asking the group...</text>
+	</string>
+	<string id="st_coop_eco_vote_sleep">
+		<text>%s wants to sleep for %d h. Agree?</text>
+	</string>
+	<string id="st_coop_eco_vote_wait">
+		<text>%s wants to pass time. Agree?</text>
+	</string>
+	<string id="st_coop_eco_deny_host_only">
+		<text>Only the host can skip time in this session.</text>
+	</string>
+	<string id="st_coop_eco_deny_far">
+		<text>Everybody must be close to sleep (far: %s).</text>
+	</string>
+	<string id="st_coop_eco_deny_no">
+		<text>%s does not want to skip time.</text>
+	</string>
+	<string id="st_coop_eco_deny_timeout">
+		<text>No answer from: %s.</text>
+	</string>
+	<string id="st_coop_eco_deny_left">
+		<text>The vote was cancelled (%s left).</text>
+	</string>
+	<string id="st_coop_eco_deny_busy">
+		<text>Another time skip is being decided.</text>
+	</string>
+	<string id="st_coop_eco_deny_bad">
+		<text>The host refused the time skip.</text>
+	</string>
+	<string id="st_coop_eco_currency">
+		<text>RU</text>
+	</string>
+	<string id="st_coop_eco_give_to">
+		<text>Give to %s</text>
+	</string>
+	<string id="st_coop_eco_give_uses">
+		<text>(%d uses)</text>
+	</string>
+	<string id="st_coop_eco_item_given">
+		<text>%s given to %s.</text>
+	</string>
+	<string id="st_coop_eco_item_in">
+		<text>%s gave you: %s.</text>
+	</string>
+	<string id="st_coop_eco_item_in_more">
+		<text>%s and %d more</text>
+	</string>
+	<string id="st_coop_eco_give_btn">
+		<text>Give</text>
+	</string>
+	<string id="st_coop_eco_give_whom">
+		<text>To: %s</text>
+	</string>
+	<string id="st_coop_eco_item_count">
+		<text>%s x%d</text>
+	</string>
+	<string id="st_coop_eco_give_nothing">
+		<text>There is nothing left to give.</text>
+	</string>
+	<string id="st_coop_eco_give_far">
+		<text>%s is too far away.</text>
+	</string>
+	<string id="st_coop_eco_part_refused">
+		<text>%s x%d did not reach %s: %s. The rounds are back.</text>
+	</string>
+	<string id="st_coop_eco_part_why_far">
+		<text>too far away</text>
+	</string>
+	<string id="st_coop_eco_part_why_gone">
+		<text>the player is not in the game</text>
+	</string>
+	<string id="st_coop_eco_part_why_rate">
+		<text>too many gifts at once</text>
+	</string>
+	<string id="st_coop_eco_part_why_box">
+		<text>the box is no longer yours on the host</text>
+	</string>
+	<string id="st_coop_eco_part_why_count">
+		<text>more rounds than a box holds</text>
+	</string>
+	<string id="st_coop_eco_part_why_spawn">
+		<text>the host could not make the box</text>
+	</string>
+	<string id="st_coop_eco_part_why_bad">
+		<text>a broken request</text>
+	</string>
+	<string id="st_coop_eco_give_money_to">
+		<text>Give money to %s...</text>
+	</string>
+	<string id="st_coop_eco_money_all">
+		<text>All (%s)</text>
+	</string>
+	<string id="st_coop_eco_money_out">
+		<text>You gave %s to %s.</text>
+	</string>
+	<string id="st_coop_eco_money_refused">
+		<text>Transfer refused: %s.</text>
+	</string>
+	<string id="st_coop_eco_money_why_gone">
+		<text>the receiver is not in the game</text>
+	</string>
+	<string id="st_coop_eco_money_why_bad">
+		<text>the transfer cannot be made</text>
+	</string>
+	<string id="st_coop_eco_money_why_poor">
+		<text>not enough money</text>
+	</string>
+	<string id="st_coop_eco_money_why_full">
+		<text>the receiver cannot carry that much</text>
+	</string>
+	<string id="st_coop_eco_money_why_nochar">
+		<text>you have no character yet</text>
+	</string>
+	<string id="st_coop_eco_money_why_world">
+		<text>you are not in the host's world yet</text>
+	</string>
+	<string id="st_coop_eco_money_in">
+		<text>%s gave you %s.</text>
+	</string>
+	<string id="st_coop_eco_money_in_n">
+		<text>%s gave you %s (x%d).</text>
+	</string>
+	<string id="st_coop_eco_money_in_many">
+		<text>Players gave you %s (x%d).</text>
+	</string>
+	<string id="st_coop_eco_money_refused_to">
+		<text>Transfer of %s to %s refused: %s.</text>
+	</string>
+	<string id="st_coop_eco_money_refused_amount">
+		<text>Transfer of %s refused: %s.</text>
+	</string>
+	<string id="st_coop_eco_money_host_gain">
+		<text>The host did not credit %s: %s.</text>
+	</string>
+	<string id="st_coop_eco_money_host_spend">
+		<text>The host did not accept the payment of %s: %s.</text>
+	</string>
+	<string id="st_coop_eco_money_somebody">
+		<text>another player</text>
+	</string>
+	<string id="st_coop_eco_money_why_cap">
+		<text>the host's money limit was reached</text>
+	</string>
+	<string id="st_coop_eco_money_why_allowance">
+		<text>the host's limit on income was reached</text>
+	</string>
+	<string id="st_coop_eco_money_why_off">
+		<text>transfers are off in this session</text>
+	</string>
+	<string id="st_coop_eco_money_why_limit">
+		<text>above the host's limit for one transfer</text>
+	</string>
+	<string id="st_coop_eco_money_why_rate">
+		<text>too many transfers in a row, wait a moment</text>
+	</string>
+	<string id="st_coop_eco_money_off">
+		<text>Money transfers are off in this session.</text>
+	</string>
+	<string id="st_coop_eco_money_none">
+		<text>You have no money to give.</text>
+	</string>
+	<string id="st_coop_eco_money_no_target">
+		<text>That player is not here.</text>
+	</string>
+	<string id="st_coop_trade_no_money">
+		<text>Trade failed: not enough money</text>
+	</string>
+	<string id="st_coop_trade_trader_no_money">
+		<text>Trade failed: the trader has not enough money</text>
+	</string>
+	<string id="st_coop_trade_too_far">
+		<text>Trade failed: you are too far from the trader</text>
+	</string>
+	<string id="st_coop_trade_no_trader">
+		<text>Trade failed: the trader does not trade now</text>
+	</string>
+	<string id="st_coop_trade_not_traded">
+		<text>Trade failed: the trader does not trade this item</text>
+	</string>
+	<string id="st_coop_trade_failed">
+		<text>Trade failed: the goods are no longer available</text>
+	</string>
+	<string id="st_coop_eco_travel_offer">
+		<text>%s fast travels, %d m from you. Go with him? It costs you nothing.</text>
+	</string>
+	<string id="st_coop_eco_guide_offer">
+		<text>%s goes with a guide, %d m from you. Go with him? It costs you nothing.</text>
+	</string>
+</string_table>

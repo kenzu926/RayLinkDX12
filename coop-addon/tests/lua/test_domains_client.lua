@@ -1,0 +1,26 @@
+-- Anomaly Coop W4 core: configs\coop_route_core.ltx is read (by the engine's router, here stubs.d\route.lua; F2 T10)
+-- and routes the FDDA scripts as owner on a client.
+MODE = "client"
+dofile("tests/lua/support/stubs.lua")
+load_coop_main()
+local ea = from_script("enhanced_animations", "return function() EA_RAN = (EA_RAN or 0) + 1 end")
+local eap = from_script("ea_callbacks", "return function() EAP_RAN = (EAP_RAN or 0) + 1 end")
+local chat = from_script("coop_core_chat", "return function() CHAT_RAN = (CHAT_RAN or 0) + 1 end")
+local tm = from_script("treasure_manager", "return function() TM_RAN = (TM_RAN or 0) + 1 end")
+RegisterScriptCallback("actor_on_update", ea)
+RegisterScriptCallback("actor_on_update", eap)
+RegisterScriptCallback("actor_on_update", chat)
+RegisterScriptCallback("actor_on_update", tm)
+coop_main.on_game_start()
+NOW = NOW + 1000
+SendScriptCallback("actor_on_update")
+check(EA_RAN == 1 and EAP_RAN == 1, "FDDA scripts run on a client (owner)")
+check(CHAT_RAN == 1, "coop_core_* run on a client (view)")
+check(TM_RAN == nil, "treasure_manager stays host-only")
+-- The FDDA rules matter on a host callback: without ea_* = owner the callback's host default would skip them.
+AddScriptCallback("npc_on_update")
+RegisterScriptCallback("npc_on_update", from_script("ea_callbacks", "return function() EAP_NPC = true end"))
+RegisterScriptCallback("npc_on_update", from_script("ea_other_mod", "return function() EA_OTHER = true end"))
+SendScriptCallback("npc_on_update")
+check(EAP_NPC == true and EA_OTHER == true, "ea_* = owner (coop_route_core.ltx) runs FDDA's npc_on_update on a client")
+print(string.format("DOMAINS: %d passed, %d failed", PASSES, FAILS))
