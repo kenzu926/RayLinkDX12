@@ -1,0 +1,46 @@
+# The layer of every file (tools/check_layers.py, docs/MODES.md sections 2 and 5).
+# One row: <layer> <glob>. Globs are relative to the repository root, `**` = any folders, `*` = any name part.
+# The LAST matching row wins. A path no row matches is core (Ядро): an unclassified new file gets the strictest rules.
+#   stock-list <file>  the list of GSC files that `stock` rows cover (tools/stock_files.txt)
+#   core      Ядро: both modes, same behaviour, no mode checks
+#   hostplay  Кооп: only where the host plays himself (LocalLink, group move, Steam)
+#   srv       Сервер: world server and map servers only
+#   stock     GSC engine files (with or without our hooks): a new hook line fails (L5), an edit is an Ядро change
+#   dying     hybrid code, removed in step S2 (exempt from L1/L2/L4/L6 until then); only the five files of
+#             check_layers.DYING_FROZEN: a dying row that names another file is ignored
+#   gate-core read by tools/check_gates.py only: the file counts as Ядро for the gate whatever its layer (critique H4)
+# Classification source: temp/modes/map-engine.md 2.1 (classes SERVER, MAPSERVER, SPLIT -> srv; COOP -> hostplay;
+# HYBRID, GAME-STARTS-SERVER -> dying; CORE, CORE-R, MIXED -> core), temp/modes/map-scripts.md section 3.
+
+# --- engine: every GSC file is stock, our folders are Ядро ---------------------------------------------------------
+# `stock` covers only the GSC files of the stock list (the engine as imported, commit ad9d8416): a new file of ours
+# anywhere under engine/src is core by default, never stock.
+stock-list tools/stock_files.txt
+stock engine/src/**
+core engine/src/xrGame/coop/**
+core engine/src/xrCoop/**
+
+# --- engine: Сервер (folders of step S4) ---------------------------------------------------
+# the folders of step S4
+srv engine/src/xrGame/coop/srv/**
+srv engine/src/xrCoop/srv/**
+
+# --- engine: Кооп ---------------------------------------------------------------------------------------------------
+hostplay engine/src/xrCoop/coop_local_link.h
+hostplay engine/src/xrCoop/coop_steam_join.h
+hostplay engine/src/xrGame/coop/hostplay/**
+hostplay engine/src/xrCoop/hostplay/**
+
+# --- engine: removed in S2 ------------------------------------------------------------------------------------------
+
+# --- scripts --------------------------------------------------------------------------------------------------------
+srv gamedata/scripts/coop_srv_*.script
+hostplay gamedata/scripts/coop_hostplay_*.script
+
+# --- gate only (S4 review A-S4C B2): both layers' boot and mode_of run in every process (the switchboard asks the
+# server layer first on every co-op host start), so a change to either needs both stands
+gate-core engine/src/xrGame/coop/srv/coop_srv_mode.cpp
+gate-core engine/src/xrGame/coop/hostplay/coop_hostplay_mode.cpp
+# both Lua layers' applies() runs in every process (review A-S4D): a change to either needs both stands
+gate-core gamedata/scripts/coop_srv_mode.script
+gate-core gamedata/scripts/coop_hostplay_mode.script

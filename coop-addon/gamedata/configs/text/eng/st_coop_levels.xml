@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- RayLink: level names, loading and map-server status. -->
+<string_table>
+	<string id="st_coop_levels_elsewhere">
+		<text>On another map: %s</text>
+	</string>
+	<string id="st_coop_levels_refused_cap">
+		<text>There is no room for one more map on the host's PC. Go to a map that is already open.</text>
+	</string>
+	<string id="st_coop_levels_server_restart">
+		<text>The map server crashed and is restarting: the map loads again.</text>
+	</string>
+	<string id="st_coop_levels_server_failed">
+		<text>The server of this map does not start: you go back to the host's map.</text>
+	</string>
+	<string id="st_coop_load_server">
+		<text>Waiting for the map server...</text>
+	</string>
+	<string id="st_coop_load_stays">
+		<text>The host went to %s: the world restarts, you stay on your map</text>
+	</string>
+	<string id="st_coop_levels_refused_invalid">
+		<text>This exit cannot be used right now.</text>
+	</string>
+	<string id="st_coop_load_waiting">
+		<text>Waiting for: %s</text>
+	</string>
+	<string id="st_coop_load_map">
+		<text>Preparing the map...</text>
+	</string>
+</string_table>

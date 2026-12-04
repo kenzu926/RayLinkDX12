@@ -1,0 +1,508 @@
+--[[
+	Anomaly Coop - NPC group (W4 "npc"): faction disguise for every player (SPEC R-3.4).
+	Port of the behaviour of xrRazom 1.4 xrr_patch_disguise (own code, our event API; xrRazom did the
+	suspicion in its engine, here it is Lua on the host).
+
+	Stock gameplay_disguise splits into the player's side (outfit swap -> community, equipment, speed,
+	sudden actions, HUD bar) and the NPC side (npc_on_update: does this NPC see the player, how suspicious
+	is it, expose). In a session:
+	  - The player's side runs on the player's own machine (gameplay_disguise is in the owner domain, see
+	    coop_domains_npc.ltx). The community it sets reaches the player's proxy through coop_story.
+	  - A client reports its disguise every 2 s (npc.disg): disguised?, true/current faction, the item part
+	    of the stock suspicion formula, its speed factor and sudden-action spike.
+	  - The host runs the stock NPC-side formula for every disguised client against its proxy: per NPC
+	    memory (first/last seen, enemy memory), awareness by rank, stay time, distance, speed, items, spike,
+	    minus 50 while the NPC fights someone else. The highest suspicion is the player's meter.
+	  - Over the break point the host applies the world part of the stock expose (faction relation and
+	    goodwill hits) and tells the player (npc.disg_expose): its machine drops the disguise, takes the
+	    reputation hit and shows the news. The meter and "does anybody see / remember me" go to the player
+	    every 2 s (npc.disg_meter), so the HUD bar and the "someone saw you" refusal of a disguise work there.
+	  - The level that sees a disguised player credits minutes_disguised through the personal statistics channel.
+	Single player and the host's own player: stock code, untouched.
+
+	Events: npc.disg (client -> host), npc.disg_meter / npc.disg_expose (host -> that client).
+	Stock functions wrapped: gameplay_disguise.anybody_see, anybody_remember, hud_update (on a client only).
+--]]
+
+local tostring, tonumber, type, pairs, ipairs, pcall = tostring, tonumber, type, pairs, ipairs, pcall
+
+local TAG = "disguise"
+local P -- coop_npc_players
+
+local function log(fmt, ...) P.log(TAG, fmt, ...) end
+local function report(what, err) P.report(TAG, what, err) end
+
+local EV_STATE, EV_METER, EV_EXPOSE = "npc.disg", "npc.disg_meter", "npc.disg_expose"
+local STEP_MS = 2000
+local TIME_F = 6
+local ZONES = { "bar_arena_surge_hide_a1", "bar_arena_ug_surge_hide_a1" } -- stock: no suspicion inside
+
+local installed = false
+local host_on = false
+local orig = {}
+local stats = { reports_out = 0, reports_in = 0, exposed = 0, meters = 0 }
+
+local function gd() return _G["gameplay_disguise"] end
+local function opt(key, def)
+	local ok, v = pcall(ui_options.get, "gameplay/disguise/" .. key)
+	if ok and v ~= nil then return v end
+	return def
+end
+
+-------------------------------------------------------------------------------
+-- Player side (client): report, host-fed sight/memory/meter, expose
+-------------------------------------------------------------------------------
+local mine = { spike = 0, next_report = 0, sent_sig = nil, meter = 0, seen = false, rem = false, at = -100000 }
+
+local ITEMS = { "active_item", "weapon", "outfit", "helmet", "backpack", "inventory" }
+
+-- 100 - weighted average of the enabled examinate_* values (the item half of the stock formula).
+local function item_factor()
+	local g = gd()
+	local n, sum = 0, 0
+	for _, k in ipairs(ITEMS) do
+		if opt(k, true) then
+			local f = g["examinate_" .. k]
+			local v = type(f) == "function" and tonumber(f()) or 0
+			n = n + 1
+			sum = sum + v * (tonumber(opt(k .. "_factor", 1)) or 1)
+		end
+	end
+	if n == 0 then return 1 end
+	return 100 - sum / n
+end
+
+local function client_report(now)
+	local g = gd()
+	if not (g and g.is_actor_disguised and db.actor) then return end
+	local disguised = g.is_actor_disguised() == true
+	local cur = (character_community(db.actor) or ""):gsub("^actor_", "")
+	local def = g.get_default_comm and g.get_default_comm() or cur
+	local sig = tostring(disguised) .. cur .. def
+	if not disguised and sig == mine.sent_sig and now < mine.next_report + 30000 then return end
+	if now < mine.next_report and sig == mine.sent_sig then return end
+	mine.next_report = now + STEP_MS
+	local spike = mine.spike
+	if spike > 0 and game_achievements and game_achievements.has_achievement("unforeseen_guest") then
+		spike = math.max(spike - 15, 0)
+	end
+	local t = { d = disguised, c = cur, def = def, sk = spike }
+	if disguised then
+		t.itm = item_factor()
+		t.sp = g.examinate_speed and tonumber(g.examinate_speed()) or 1
+	end
+	mine.spike = 0
+	if P.send(EV_STATE, t, 0) then
+		mine.sent_sig = sig
+		stats.reports_out = stats.reports_out + 1
+	end
+end
+
+local function fresh() return time_global() - mine.at < 6000 end
+
+local function client_on_meter(t)
+	mine.meter = math.max(0, math.min(100, tonumber(t.v) or 0))
+	mine.seen = t.s == true
+	mine.rem = t.m == true
+	mine.at = time_global()
+end
+
+local function client_on_expose(t)
+	local g = gd()
+	if not (g and db.actor) then return end
+	stats.exposed = stats.exposed + 1
+	local def = g.get_default_comm and g.get_default_comm() or "stalker"
+	if g.set_msg then g.set_msg("st_disguse_actor_exposed", def) end
+	if g.set_comm then g.set_comm(def) end
+	local rep = tonumber(t.r) or 0
+	if rep ~= 0 and game_statistics and game_statistics.increment_reputation then
+		game_statistics.increment_reputation(rep)
+	end
+	if type(t.n) == "string" and t.n ~= "" and dynamic_news_helper then
+		local kind = t.e == true and "st_news_disguse_enemy_expose_" or "st_news_disguse_natural_expose_"
+		local msg = game.translate_string(kind .. tostring(math.random(1, 4)))
+		local comm_name = ", " .. game.translate_string("st_dyn_news_comm_" .. tostring(t.c) .. "_6")
+		local who = t.n .. (comm_name:find("_6") and "" or comm_name)
+		pcall(dynamic_news_helper.send_tip, msg, who, 2, nil, type(t.ic) == "string" and t.ic or nil, nil, "npc")
+	end
+	mine.meter, mine.sent_sig = 0, nil
+end
+
+local h = { tmr = 0, val = 1 }
+local DISGUISE_BAR = "bar_disguise" -- the custom static gameplay_disguise defines
+
+-- The bar the first time it shows (deleted with the HUD).
+local function make_disguise_bar(hud)
+	hud:AddCustomStatic(DISGUISE_BAR, true)
+	local bar = hud:GetCustomStatic(DISGUISE_BAR)
+	local wnd = bar and bar:wnd()
+	if wnd then wnd:SetAutoDelete(true) end
+	return bar
+end
+
+-- Original gameplay_disguise.hud_update defines bar_disguise and its text/colour contract.
+-- RayLink drives that local widget from the host's meter; NPC updates never run on a client.
+local function client_hud_update()
+	local g = gd()
+	local hud = get_hud()
+	local shown = g.is_actor_disguised() and not db.actor:is_talking()
+	local hud_d = hud:GetCustomStatic(DISGUISE_BAR)
+	if not shown then
+		if hud_d then hud:RemoveCustomStatic(DISGUISE_BAR) end
+		return
+	end
+	hud_d = hud_d or make_disguise_bar(hud)
+	local tg = time_global()
+	if h.tmr >= tg then return end
+	h.tmr = tg + 500
+	local wnd = hud_d and hud_d:wnd()
+	if not wnd then return end
+	local val = fresh() and mine.meter or 0
+	h.val = h.val + math.max(-10, math.min(10, val - h.val))
+	h.val = math.max(0, math.min(100, h.val))
+	wnd:TextControl():SetTextST(g.hud_val_to_str(h.val))
+	wnd:TextControl():SetTextColor(GetARGB(255, math.floor(255 * h.val / 100), math.floor(255 * (100 - h.val) / 100), 50))
+end
+
+local function patch_player_side()
+	local g = gd()
+	if not g then return end
+	local function wrap(name, client_f)
+		local f = g[name]
+		if type(f) ~= "function" or orig[name] then return end
+		orig[name] = f
+		g[name] = function(...)
+			if P.client_live() then return client_f(...) end
+			return f(...)
+		end
+	end
+	wrap("anybody_see", function() return fresh() and mine.seen end)
+	wrap("anybody_remember", function() return fresh() and mine.rem end)
+	wrap("hud_update", client_hud_update)
+end
+
+-------------------------------------------------------------------------------
+-- NPC side (host): suspicion of every NPC for every disguised client
+-------------------------------------------------------------------------------
+local players_state = {} -- peer -> { d, c, def, itm, sp, sk, at, high = {v, id}, mem = {npc id -> memory}, next_cool }
+local ini_cfg
+
+local function cfg()
+	if ini_cfg then return ini_cfg end
+	local ini = ini_file("plugins\\disguise.ltx")
+	local function f(sec, key, def) return ini and ini:r_float_ex(sec, key) or def end
+	ini_cfg = {
+		break_point = f("diguise_controls", "break_point", 90),
+		usual_memo = f("diguise_controls", "usual_memory_limit", 10),
+		enemy_memo = f("diguise_controls", "enemy_memory_limit", 30),
+		memory_multi = f("diguise_controls", "memory_multi", 10),
+		relation_hit = f("relation_impact", "relation_hit", -75),
+		reputation_hit = f("relation_impact", "reputation_hit", -100),
+		goodwill_hit = f("relation_impact", "goodwill_hit", -50),
+	}
+	return ini_cfg
+end
+
+-- Communities a report may name (an unknown one indexes past the engine's relation table, W5).
+local COMMUNITIES = nil
+local function community_ok(c)
+	if type(c) ~= "string" then return false end
+	if COMMUNITIES == nil then
+		COMMUNITIES = {}
+		local gr = rawget(_G, "game_relations") or game_relations
+		for _, f in ipairs(gr and type(gr.factions_table_all) == "table" and gr.factions_table_all or {}) do
+			COMMUNITIES[f] = true
+		end
+	end
+	if next(COMMUNITIES) == nil then return #c <= 32 and c:match("^[%a_]+$") ~= nil end -- no list: a plain word
+	return COMMUNITIES[c] == true
+end
+
+local function report_number(value, low, high, default)
+	local n = tonumber(value)
+	if not n or n ~= n then return default end
+	return math.max(low, math.min(high, n))
+end
+
+local function host_on_state(t, from, authenticated)
+	local known = community_ok(t.c) and community_ok(t.def)
+	if authenticated and not coop_trust.pass("g94_disguise_report", known and type(t.d) == "boolean",
+		"invalid disguise report from player %d", from) then return end
+	if not known then return end -- unknown communities cannot be passed to the engine
+	stats.reports_in = stats.reports_in + 1
+	local s = players_state[from] or { high = { v = 0, id = false }, mem = {}, next_cool = 0 }
+	players_state[from] = s
+	s.authenticated = authenticated
+	s.d = t.d == true
+	s.c, s.def = t.c, t.def
+	s.itm = report_number(t.itm, 0, 100, 1)
+	s.sp = report_number(t.sp, 0.1, 10, 1)
+	s.sk = report_number(t.sk, 0, 100, 0)
+	s.at = time_global()
+end
+
+local function install_state_event()
+	local tasks = coop_tasks
+	if not (coop_mode and tasks and tasks.send_personal) then
+		-- Suspicion can run without the personal-statistics channel.
+		P.on(EV_STATE, host_on_state, "host", TAG)
+		return
+	end
+	coop_mode.on_level_request(EV_STATE, function(payload, from)
+		if not coop_mode.leads_here() then return end
+		local ok, err = pcall(host_on_state, P.decode(payload), from, true)
+		if not ok then report("event " .. EV_STATE, err) end
+	end, function(_, from)
+		return P.active() and type(from) == "number" and from > 0 and from < 0x100
+	end)
+end
+
+local function in_disguise_zone(obj)
+	for _, name in ipairs(ZONES) do
+		local z = db.zone_by_name and db.zone_by_name[name]
+		if z and z:inside(obj:position()) then return true end
+	end
+	return false
+end
+
+local function expose(s, peer, npc, comm, is_enem)
+	local c = cfg()
+	local rep = 0
+	if not is_enem and comm ~= s.def then
+		if opt_alife_dynamic_relations() and not game_relations.is_faction_unaffected(comm)
+			and not game_relations.is_faction_unaffected(s.def)
+			and not game_relations.is_faction_pair_unaffected(comm, s.def) then
+			game_relations.change_faction_relations(comm, s.def, c.relation_hit)
+		end
+		-- the community's goodwill to this player's character (stock passes the community name as the object
+		-- id there: no luabind overload, a crash on the host, W5)
+		local who = P.object_of_peer(peer)
+		if who then game_relations.change_factions_community_num(comm, who:id(), c.goodwill_hit) end
+		rep = math.floor(c.reputation_hit)
+	end
+	for _, m in pairs(s.mem) do m.memo = m.memo * c.memory_multi end
+	s.d = false
+	s.high = { v = 0, id = false }
+	stats.exposed = stats.exposed + 1
+	P.send(EV_EXPOSE, { c = comm, e = is_enem and true or false, r = rep, n = npc:character_name(), ic = npc:character_icon() }, peer)
+	log("player #%s exposed by %s (%s)", tostring(peer), npc:name(), comm)
+end
+
+function opt_alife_dynamic_relations()
+	local ok, v = pcall(ui_options.get, "alife/general/dynamic_relations")
+	return ok and v == true
+end
+
+local function stay_factor(m)
+	if not opt("stay_time", true) then return 1 end
+	local f = tonumber(opt("stay_time_factor", 20)) or 20
+	local secs = game.get_game_time():diffSec(m.first) / TIME_F
+	return secs > f and secs / f or 1
+end
+
+local function dist_factor(d)
+	if not opt("distance", true) then return 1 end
+	local f = tonumber(opt("distance_factor", 5)) or 5
+	d = d > 1 and d or 1
+	return d < f and f / d or 1
+end
+
+local function tosox_enabled()
+	return coop_mods_core and coop_mods_core.mod("z_companions_dont_blow_disguises") ~= nil
+end
+
+local function is_companion(npc)
+	return npc and npc:has_info("npcx_is_companion")
+end
+
+local function forget_companions(s, known_companion_id)
+	local hid = s.high.id
+	local removed_high = hid and (hid == known_companion_id or is_companion(level.object_by_id(hid)))
+	for id in pairs(s.mem) do
+		if id == known_companion_id or is_companion(level.object_by_id(id)) then
+			s.mem[id] = nil
+			s.forgot_companion = true
+		end
+	end
+	if not removed_high then return end
+	s.forgot_companion = true
+	local high = { v = 0, id = false }
+	local now = game.get_game_time()
+	for id, m in pairs(s.mem) do
+		if m.susp and m.susp > high.v and m.last and now:diffSec(m.last) < m.memo then
+			high.v, high.id = m.susp, id
+		end
+	end
+	s.high = high
+end
+
+-- Match the mod's strict game-time interval, once per player regardless of the number of witnesses.
+local function credit_minute(s, peer, proxy, npc, comm, now)
+	local tasks = coop_tasks
+	if not (s.authenticated and tasks and coop_mode.where(peer) == "here"
+		and proxy:alive() and opt("state", true)) then return end
+	local character = proxy:id()
+	local elapsed = s.credit_character == character and now:diffSec(s.last_min_scan)
+	if elapsed and elapsed >= 0 and elapsed <= 60 then return end
+	local squad = get_object_squad and get_object_squad(npc)
+	if squad and axr_companions.companion_squads[squad.id] then return end
+	local current = proxy:character_community():gsub("^actor_", "")
+	if game_relations.is_factions_enemies(current, comm) then return end
+	if not coop_trust.pass("g94_disguise_faction", current == s.c and current ~= s.def,
+		"player %d reported a disguise that does not match the observed faction", peer) then return end
+	if not elapsed or elapsed < 0 then
+		s.credit_character, s.last_min_scan = character, now
+		return
+	end
+	s.last_min_scan = now
+	tasks.with_character(character, tasks.send_personal, { k = "stat", f = "minutes_disguised" })
+end
+
+local function npc_on_update(npc)
+	if not host_on or next(players_state) == nil or not (npc and npc:alive()) then return end
+	local g = gd()
+	if not g then return end
+	local id = npc:id()
+	local tosox = tosox_enabled()
+	local ignored = tosox and is_companion(npc)
+	local comm = character_community(npc)
+	for peer, s in pairs(players_state) do
+		local proxy = P.object_of_peer(peer)
+		if proxy and proxy:id() ~= 0 then
+			if ignored and (s.mem[id] or s.high.id == id) then forget_companions(s, id) end
+			local m = s.mem[id]
+			if not ignored and npc:see(proxy) and not in_disguise_zone(proxy) then
+				if not m then
+					local c = cfg()
+					local is_enem = game_relations.is_factions_enemies(s.def, comm)
+					local memo = (is_enem and c.enemy_memo or c.usual_memo) * TIME_F
+					m = { is_enem = is_enem, memo = math.floor(memo * math.random(80, 120) / 100),
+						awareness = g.get_npc_awareness and g.get_npc_awareness(npc:section()) or 1 }
+					s.mem[id] = m
+				end
+				local now = game.get_game_time()
+				m.first = m.first or now
+				m.last = now
+				if s.d and not game_relations.is_factions_enemies(s.c, comm) then
+					-- The former highest witness may have joined a squad before its next NPC update.
+					local hid = s.high.id
+					if tosox and hid and hid ~= id and is_companion(level.object_by_id(hid)) then forget_companions(s) end
+					local be = npc:best_enemy()
+					local busy = be and be:id() ~= proxy:id() and 50 or 0
+					local susp = m.awareness * (stay_factor(m) * dist_factor(npc:position():distance_to(proxy:position())) * s.sp) * s.itm
+						+ s.sk - busy
+					susp = math.floor(math.max(1, math.min(100, susp)))
+					m.susp = susp
+					if susp > s.high.v then
+						s.high = { v = susp, id = id }
+					elseif s.high.id == id and susp < s.high.v then
+						s.high.v = s.high.v - 5
+					end
+					if s.high.v > cfg().break_point then expose(s, peer, npc, comm, m.is_enem) end
+					credit_minute(s, peer, proxy, npc, comm, now)
+				end
+			elseif m then
+				m.first = nil
+				if m.last and game.get_game_time():diffSec(m.last) > m.memo then s.mem[id] = nil end
+			end
+		end
+	end
+end
+
+local function host_tick(now)
+	for peer, s in pairs(players_state) do
+		local proxy = P.object_of_peer(peer)
+		if not proxy or now - (s.at or 0) > 60000 then
+			players_state[peer] = nil
+		elseif now >= s.next_cool then
+			s.next_cool = now + STEP_MS
+			if tosox_enabled() then forget_companions(s) end
+			-- Stock cool-down: the watching NPC lost sight, or the player is not disguised any more.
+			local hid = s.high.id
+			local npc = hid and level.object_by_id(hid)
+			if not s.d or not (npc and npc:alive()) or not npc:see(proxy) then
+				s.high.v = math.max(0, s.high.v - 5)
+				if s.high.v == 0 then s.high.id = false end
+			end
+			local seen, rem = false, false
+			local gt = game.get_game_time()
+			for nid, m in pairs(s.mem) do
+				if m.last and gt:diffSec(m.last) < m.memo then rem = true end
+				local o = level.object_by_id(nid)
+				if o and o:alive() and o:see(proxy) then seen = true end
+			end
+			if s.d or seen or rem or s.forgot_companion then
+				if P.send(EV_METER, { v = s.high.v, s = seen, m = rem }, peer) then s.forgot_companion = nil end
+				stats.meters = stats.meters + 1
+			end
+		end
+	end
+end
+
+-------------------------------------------------------------------------------
+-- Install, update, events
+-------------------------------------------------------------------------------
+local next_tick = 0
+
+local function actor_on_update()
+	local now = time_global()
+	if now < next_tick then return end
+	next_tick = now + 250
+	host_on = installed and P.host_with_clients()
+	if host_on then
+		local ok, err = pcall(host_tick, now)
+		if not ok then report("host tick", err) end
+	elseif P.client_live() then
+		local ok, err = pcall(client_report, now)
+		if not ok then report("report", err) end
+	else
+		players_state = {}
+	end
+end
+
+local function guarded_npc_update(npc)
+	local ok, err = pcall(npc_on_update, npc)
+	if not ok then report("npc update", err) end
+end
+
+local function on_drop() if P.client_live() then mine.spike = math.max(mine.spike, 15) end end
+local function on_zoom() if P.client_live() then mine.spike = math.max(mine.spike, 30) end end
+
+function print_status()
+	local n = 0
+	for _ in pairs(players_state) do n = n + 1 end
+	log("installed %s | reports out %d in %d, players tracked %d, meters %d, exposed %d | errors %d",
+		tostring(installed), stats.reports_out, stats.reports_in, n, stats.meters, stats.exposed, P.error_count(TAG))
+end
+
+-- F5-REV-1 S4: the faction player `peer` is disguised as, from his last report (npc.disg) to this process, which leads his map; nil
+-- when he is not disguised or nothing was reported here. coop_progress_community answers the keeper's community check with it.
+function disguised_as(peer)
+	local s = players_state[peer]
+	if s and s.d == true and type(s.c) == "string" then return s.c end
+	return nil
+end
+
+function on_game_start()
+	P = coop_npc_players
+	if not rawget(_G, "coop") then return end
+	if not installed then
+		local ok, err = pcall(patch_player_side)
+		if not ok then report("install", err) end
+		installed = true
+	end
+	local ok, err = pcall(install_state_event)
+	if not ok then report("install state event", err) end
+	P.on(EV_METER, client_on_meter, "client", TAG)
+	P.on(EV_EXPOSE, client_on_expose, "client", TAG)
+	RegisterScriptCallback("actor_on_update", actor_on_update)
+	RegisterScriptCallback("npc_on_update", guarded_npc_update)
+	RegisterScriptCallback("actor_on_item_drop", on_drop)
+	RegisterScriptCallback("actor_on_weapon_zoom_in", on_zoom)
+end
+
+function _set_host_on(v) host_on = v end
+function _players_state() return players_state end
+function _mine() return mine end
+function _npc_on_update(npc) return npc_on_update(npc) end
+function _host_tick(now) return host_tick(now) end

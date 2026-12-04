@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- RayLink: level names, loading and map-server status. -->
+<string_table>
+	<string id="st_coop_levels_elsewhere">
+		<text>На другой карте: %s</text>
+	</string>
+	<string id="st_coop_levels_refused_cap">
+		<text>На ПК хоста нет места ещё для одной карты. Иди на уже открытую карту.</text>
+	</string>
+	<string id="st_coop_levels_server_restart">
+		<text>Сервер карты упал и перезапускается: карта загрузится заново.</text>
+	</string>
+	<string id="st_coop_levels_server_failed">
+		<text>Сервер этой карты не запускается: ты возвращаешься на карту хоста.</text>
+	</string>
+	<string id="st_coop_load_server">
+		<text>Ждём сервер карты...</text>
+	</string>
+	<string id="st_coop_load_stays">
+		<text>Хост ушёл на %s: мир перезапускается, вы остаётесь на своей карте</text>
+	</string>
+	<string id="st_coop_levels_refused_invalid">
+		<text>Этим выходом сейчас нельзя воспользоваться.</text>
+	</string>
+	<string id="st_coop_load_waiting">
+		<text>Ждём: %s</text>
+	</string>
+	<string id="st_coop_load_map">
+		<text>Готовим карту...</text>
+	</string>
+</string_table>

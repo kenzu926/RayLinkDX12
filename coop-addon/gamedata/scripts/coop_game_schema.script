@@ -1,0 +1,469 @@
+--[[
+	Anomaly Coop - game settings catalog (gamedata\scripts\coop_game_schema.script)
+
+	Which host settings belong to a game (docs\GAME_SETTINGS.md section 3.6), their lists of values, defaults, when they
+		can be changed and when they start to act. The value rules are independent of the engine; the tab list can
+		hide options replaced by installed addons. The record built on this catalog is coop_game_record.script.
+
+	Keys. A key is "<source>|<path>", the source says where the value lives (the wire format of coop_settings):
+		c|<name>        console variable of the engine (CVARS below, 20 of them)
+		o|<path>        [options] of axr_options.ltx (stock options, "coop/coop_session/<id>" rules)
+		m|<path>        [mcm] of axr_options.ltx (mod settings)
+		w|<flag>        world creation flag: story, routes, difficulty, economy (record.world)
+		g|<id> e|<id>   difficulty / economy factors, s|<id> other values of the save (not in the catalog: the factors
+		                are taken from the stock pages at run time, section 3.6 tab 4)
+		faction         the world's faction (record.faction)
+
+	Typed values. A catalog value is typed: a number, a boolean, or a string from the list. The record keeps the raw
+	form (a string for c / o / m): normalize(key, raw) -> typed value, to_raw(key, typed) -> the string the record keeps.
+	A boolean is "1" / "0" for a console variable and "true" / "false" for o / m.
+
+	Item (items(tab), item(key)):
+		key, tab, id            id = last path segment without a leading "coop_" ("c|coop_death_mode" -> "death_mode")
+		kind                    "list" | "check"
+		values                  { {v, text_id}, ... } in display order; a check has { {true, "st_coop_game_on"},
+		                        {false, "st_coop_game_off"} }. normalize adds a machine value that is not in the list
+		                        as { v, nil, extra = true }: no text, show tostring(v) with item.unit
+		def                     default (typed); nil for "faction" (the stock screen owns the list)
+		when                    "create" (set once, the world's type) | "session" (changes between sessions)
+		applies                 when a changed value starts to act: "create" | "load" | "live" | "next" (with the next
+		                        event: emission, new levels, respawn)
+		note                    string id of the "next" hint, or nil: st_coop_game_applies_{next_emission,new_levels}
+		text                    "st_coop_game_<id>"; a value's text is "st_coop_game_<id>_<token>", token = the string
+		                        or the number with "." as "_" (0.25 -> "0_25"); difficulty and economy use the stock
+		                        st_diff_N / st_econ_N
+		cvar                    console variable name or nil; needs_mcm = MCM addon id or nil (hide the item without it)
+		hidden_by_script        script name or nil (hide the item in-game when the script is installed)
+		unit                    "s" | "min" | "m" | "h" | "pct" | "frac" (a fraction shown as percent) | nil
+		shown_if                { key = <key>, any = { values } } or nil: show the item only while that item holds one
+		                        of the values (death share with drop / lose, new kit with hardcore)
+		range, int              { min, max } the values that are accepted outside the list; int = whole numbers only
+]]
+
+local floor, abs, huge, max, min = math.floor, math.abs, math.huge, math.max, math.min
+local lower = string.lower
+local tonumber, tostring, type, pairs, ipairs = tonumber, tostring, type, pairs, ipairs
+local tinsert, tsort = table.insert, table.sort
+local string_format = string.format
+
+TABS = { "death", "party", "world", "difficulty", "saves", "other" }
+
+-------------------------------------------------------------------------------
+-- Console variables of the engine (docs\GAME_SETTINGS.md 1.2, the engine's CMD registrations)
+-------------------------------------------------------------------------------
+CVARS = {} -- the 20 names, in the order of the table in 1.2 (18 and 19: the split-levels rules of F3a, 20: the NPC AI)
+CVAR = {} -- name -> { name, kind = "int" | "float" | "token", min, max, def, tokens, aliases }
+
+local function cvar(name, kind, lo, hi, def, tokens, aliases)
+	CVARS[#CVARS + 1] = name
+	CVAR[name] = { name = name, kind = kind, min = lo, max = hi, def = def, tokens = tokens, aliases = aliases }
+end
+
+cvar("coop_friendly_fire", "int", 0, 1, 1)
+cvar("coop_max_new_characters", "int", 1, 64, 8)
+cvar("coop_share_rewards", "int", 0, 3, 0)
+-- respawn / respawn_keep: old user.ltx files, the engine reads them as checkpoint
+cvar("coop_death_mode", "token", nil, nil, "checkpoint", { "checkpoint", "hardcore", "rollback" },
+	{ respawn = "checkpoint", respawn_keep = "checkpoint" })
+cvar("coop_death_drop", "token", nil, nil, "drop", { "drop", "corpse", "lose", "keep" })
+cvar("coop_bleedout", "float", 10, 600, 60)
+cvar("coop_revive_health", "float", 0.05, 1, 0.3)
+cvar("coop_respawn_delay", "float", 0, 300, 30)
+cvar("coop_contusion", "float", 0, 60, 10)
+cvar("coop_death_money", "float", 0, 100, 10)
+cvar("coop_death_wear", "float", 0, 100, 10)
+cvar("coop_death_rank", "float", 0, 100, 0)
+cvar("coop_hardcore_new_kit", "int", 0, 1, 0)
+cvar("coop_checkpoints_group", "int", 0, 1, 1)
+cvar("coop_autosave_interval", "int", 0, 120, 10)
+cvar("coop_autosave_count", "int", 1, 50, 10)
+cvar("coop_death_share", "float", 0, 200, 100)
+-- F3a: each player may be on a different level; the story levels that are entered together (docs/plans/2026-10-24-f3a-split-levels.md 3)
+cvar("coop_split_levels", "int", 0, 1, 0) -- legacy saved flag
+cvar("coop_story_together", "int", 0, 1, 1) -- legacy saved flag
+-- row 20: stalkers finish a player who is down (the stock behaviour; off by the owner's word 2026-11-02); off, they leave him as monsters do (coop_ai.cpp)
+cvar("coop_npc_finish_downed", "int", 0, 1, 0)
+-- Saved world kind, used by the launcher and by the game when opening a save.
+cvar("coop_world_server", "int", 0, 1, 0)
+
+-------------------------------------------------------------------------------
+-- Values: parsing and formatting
+-------------------------------------------------------------------------------
+local TEXT = "st_coop_game_"
+local EPS = 1e-4 -- two numbers closer than this are one value (the engine prints floats with 5-6 digits)
+
+local function trim(s)
+	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- finite number from a number or a decimal string, else nil
+local function to_number(raw)
+	local n
+	if type(raw) == "number" then
+		n = raw
+	elseif type(raw) == "string" then
+		local s = trim(raw)
+		if s == "" or s:find("^[%+%-]?0[xX]") then return nil end
+		n = tonumber(s)
+	end
+	if n == nil or n ~= n or n == huge or n == -huge then return nil end
+	return n
+end
+
+local function to_bool(raw)
+	if type(raw) == "boolean" then return raw end
+	local s = type(raw) == "number" and tostring(raw) or (type(raw) == "string" and lower(trim(raw)) or nil)
+	if s == "1" or s == "true" or s == "on" or s == "yes" then return true end
+	if s == "0" or s == "false" or s == "off" or s == "no" then return false end
+	return nil
+end
+
+-- "15", "0.3", "1000000": whole numbers without a point, others to 6 digits without trailing zeros
+local function num_str(n)
+	if n == floor(n) and abs(n) < 1e15 then return string_format("%.0f", n) end
+	return (string_format("%.6f", n):gsub("0+$", ""):gsub("%.$", ""))
+end
+
+local function token(v)
+	if type(v) == "number" then return (num_str(v):gsub("%.", "_")) end
+	return tostring(v)
+end
+
+-------------------------------------------------------------------------------
+-- Catalog
+-------------------------------------------------------------------------------
+local ITEM = {} -- key -> item
+local BY_TAB = {} -- tab -> { item, ... }
+for _, tab in ipairs(TABS) do BY_TAB[tab] = {} end
+
+-- o: tab, key, kind and fields (see the header): v = the values, texts = their text ids when not generated,
+-- text overrides the caption; numeric_labels shows the numeric entries directly.
+-- def, when, applies, note, unit, mcm, hidden_by_script, shown_if, range, int, vt ("name" = a free name), tail
+local function add(tab, key, kind, o)
+	o = o or {}
+	local cv = o.cvar and CVAR[o.cvar] or nil
+	local id = key:match("([^|/]+)$"):gsub("^coop_", "")
+	local vt -- "bool" | "num" | "str" | "name" (a free name checked by pattern)
+	if kind == "check" then
+		vt = "bool"
+	elseif o.vt then
+		vt = o.vt
+	elseif type(o.v[1]) == "number" then
+		vt = "num"
+	else
+		vt = "str"
+	end
+	local item = {
+		key = key, tab = tab, kind = kind, id = id, src = key:match("^(%a)|"), vt = vt,
+		values = {}, when = o.when or "session", applies = o.applies or "live",
+		text = o.text or TEXT .. id, note = o.note, unit = o.unit, needs_mcm = o.mcm, cvar = o.cvar, shown_if = o.shown_if,
+		hidden_by_script = o.hidden_by_script,
+		aliases = cv and cv.aliases or nil,
+		range = o.range, int = o.int,
+	}
+	if cv then
+		if cv.min ~= nil then item.range = { cv.min, cv.max } end
+		item.int = cv.kind == "int"
+	end
+	if o.def ~= nil then
+		item.def = o.def
+	elseif cv then
+		if vt == "bool" then item.def = cv.def ~= 0 else item.def = cv.def end
+	end
+	if kind == "check" then
+		item.values = { { true, TEXT .. "on" }, { false, TEXT .. "off" } }
+	else
+		for i, v in ipairs(o.v or {}) do
+			local text = not o.numeric_labels and (o.texts and o.texts[i] or (TEXT .. id .. "_" .. token(v))) or nil
+			local e = { v, text }
+			if o.tail ~= nil and o.tail == v then e.tail = true end
+			item.values[i] = e
+		end
+	end
+	ITEM[key] = item
+	tinsert(BY_TAB[tab], item)
+	return item
+end
+
+local function c_item(tab, name, kind, o)
+	o = o or {}
+	o.cvar = name
+	return add(tab, "c|" .. name, kind, o)
+end
+
+local RULE = "o|coop/coop_session/"
+
+-- Tab 1. Death and help
+c_item("death", "coop_death_mode", "list", { v = { "checkpoint", "hardcore", "rollback" }, when = "create" })
+c_item("death", "coop_death_drop", "list", { v = { "drop", "corpse", "lose", "keep" } })
+c_item("death", "coop_death_share", "list", { v = { 50, 100, 150, 200 }, unit = "pct",
+	shown_if = { key = "c|coop_death_drop", any = { "drop", "lose" } } })
+c_item("death", "coop_respawn_delay", "list", { v = { 0, 15, 30, 60, 120, 300 }, unit = "s" })
+c_item("death", "coop_contusion", "list", { v = { 0, 5, 10, 20, 30, 60 }, unit = "min" })
+c_item("death", "coop_death_money", "list", { v = { 0, 5, 10, 20, 30, 50 }, unit = "pct" })
+c_item("death", "coop_death_wear", "list", { v = { 0, 5, 10, 20, 30, 50 }, unit = "pct" })
+c_item("death", "coop_death_rank", "list", { v = { 0, 5, 10, 20 }, unit = "pct" })
+c_item("death", "coop_hardcore_new_kit", "check", { shown_if = { key = "c|coop_death_mode", any = { "hardcore" } } })
+c_item("death", "coop_bleedout", "list", { v = { 30, 60, 90, 120, 180, 300 }, unit = "s" })
+c_item("death", "coop_revive_health", "list", { v = { 0.1, 0.2, 0.3, 0.5, 0.75, 1 }, unit = "frac" })
+c_item("death", "coop_checkpoints_group", "check")
+c_item("death", "coop_npc_finish_downed", "check")
+
+-- Tab 2. Group and economy
+c_item("party", "coop_friendly_fire", "check")
+c_item("party", "coop_share_rewards", "list", { v = { 0, 1, 2, 3 } })
+c_item("party", "coop_max_new_characters", "list", { v = { 1, 2, 4, 8, 16, 32, 64 } })
+
+-- A new player appears at the base of the world's faction (F3a; it was "next to the host" before the levels were split)
+add("party", RULE .. "join_spawn", "list", { v = { "host", "faction_start" }, def = "faction_start" })
+add("party", RULE .. "party_fast_travel", "check", { def = true })
+-- a yes to a level change from afar has a fare (coop_transition_fare.script, owner 2026-11-16); free within gather_radius
+add("party", RULE .. "transition_fare", "check", { def = true })
+add("party", RULE .. "gather_radius", "list", { v = { 10, 20, 30, 50, 100 }, def = 20, range = { 5, 100 }, unit = "m" })
+-- a trip takes game time; off by default (owner 2026-11-16). The key was travel_time (on by default): the new name leaves the
+-- old value of every world and machine unread, so they all start without the time of a trip
+add("party", RULE .. "travel_takes_time", "check", { def = false })
+add("party", RULE .. "teleport_radius", "list", { v = { 0, 25, 50, 100, 200 }, def = 50, range = { 0, 200 }, unit = "m" })
+add("party", RULE .. "sleep_rule", "list", { v = { "vote", "safe_or_vote", "gather", "host" }, def = "vote" })
+add("party", RULE .. "sleep_radius", "list", { v = { 3, 6, 10, 20, 30 }, def = 6, range = { 2, 30 }, unit = "m" })
+add("party", RULE .. "vote_timeout", "list", { v = { 15, 30, 60, 120 }, def = 30, range = { 10, 120 }, unit = "s" })
+add("party", RULE .. "max_skip_hours", "list", { v = { 12, 24, 48, 72, 168 }, def = 48, range = { 1, 168 }, unit = "h" })
+add("party", RULE .. "money_transfer", "check", { def = true })
+add("party", RULE .. "max_money_transfer", "list", { v = { 10000, 100000, 1000000, 10000000, 100000000 },
+	def = 1000000, range = { 0, 100000000 }, int = true })
+add("party", RULE .. "give_radius", "list", { v = { 2, 5, 10, 20 }, def = 5, range = { 1, 20 }, unit = "m" })
+-- "Foreign loot": a living stalker keeps the body of what he killed (coop_loot_claim.script); off, every body is free
+add("party", RULE .. "loot_claim", "check", { def = true })
+-- Reputation of a completed task (coop_tasks): to every player in game at the accept or the end, or only to the taker.
+-- coop_share_rewards keeps deciding money and items only.
+add("party", RULE .. "rep_share", "list", { v = { "everyone", "taker" }, def = "everyone" })
+-- Group faction goodwill of the trader supplies (coop_trader_reputation): the best player in game, the mean of the players
+-- in game, or the mean of the players in game and seen within 72 game hours
+add("party", RULE .. "trader_rep", "list", { v = { "best", "mean_online", "mean_recent" }, def = "best" })
+
+-- Tab 3. World. faction, story and routes are the stock controls of the new game screen (created, never changed)
+add("world", "faction", "list", { vt = "name", when = "create", applies = "create" })
+add("world", "w|story", "check", { def = true, when = "create", applies = "create" })
+add("world", "w|routes", "check", { def = false, when = "create", applies = "create" })
+-- Match GAMMA's two preconditions in ui_options and the SMR tracks in smr_amain_mcm.
+add("world", "o|alife/general/alife_stalker_pop", "list", { v = { 0.25, 0.5, 0.75, 1 }, def = 0.5,
+	range = { 0, 1 }, applies = "next", unit = "frac", hidden_by_script = "smr_mutants_mcm" })
+add("world", "o|alife/general/alife_mutant_pop", "list", { v = { 0.25, 0.5, 0.75, 1 }, def = 0.75,
+	range = { 0, 1 }, applies = "next", unit = "frac", hidden_by_script = "smr_stalkers_mcm" })
+local population_factors = {}
+for i = 0, 60 do population_factors[i + 1] = i / 20 end
+add("world", "m|SMR/smr_amain/stalker_pop_factor", "list", { v = population_factors, def = 0.5, applies = "next",
+	mcm = "SMR", text = TEXT .. "alife_stalker_pop", numeric_labels = true })
+add("world", "m|SMR/smr_amain/monster_pop_factor", "list", { v = population_factors, def = 0.5, applies = "next",
+	mcm = "SMR", text = TEXT .. "alife_mutant_pop", numeric_labels = true })
+add("world", "o|alife/general/offline_combat", "list", { v = { "full", "on_smarts_only", "off" }, def = "full" })
+add("world", "o|alife/general/excl_dist", "list", { v = { 0, 25, 50, 75, 100 }, def = 75, range = { 0, 100 },
+	applies = "load", unit = "m" })
+add("world", "o|alife/general/dynamic_anomalies", "check", { def = true, applies = "load" })
+add("world", "o|alife/general/dynamic_relations", "check", { def = false })
+add("world", "o|alife/general/heli_spawn", "check", { def = false })
+add("world", "o|alife/event/emission_state", "check", { def = true })
+add("world", "o|alife/event/emission_frequency", "list", { v = { 12, 24, 48, 96 }, def = 24, range = { 1, 1000 },
+	applies = "next", note = TEXT .. "applies_next_emission", unit = "h" })
+add("world", "o|alife/event/emission_fate", "list", { v = { "kill_at_end", "kill_at_wave", "turn_to_zombie", "explode" },
+	def = "kill_at_wave" })
+add("world", "o|alife/event/emission_warning", "list", { v = { "siren_radio", "siren", "radio", "no_warning" },
+	def = "siren_radio" })
+add("world", "o|alife/event/psi_storm_state", "check", { def = true })
+add("world", "o|alife/event/psi_storm_frequency", "list", { v = { 12, 24, 48, 96 }, def = 24, range = { 1, 1000 },
+	applies = "next", note = TEXT .. "applies_next_emission", unit = "h" })
+add("world", "o|alife/event/psi_storm_fate", "list", { v = { "kill_at_vortex", "turn_to_zombie", "unhurt" },
+	def = "kill_at_vortex" })
+add("world", "o|alife/event/psi_storm_warning", "list", { v = { "siren", "no_warning" }, def = "siren" })
+-- Dynamic Anomalies Overhaul (MCM addon drx_da); what is already placed stays, new anomalies follow the setting
+add("world", "m|drx_da/anomaly_amount_modifier", "list", { v = { 0, 0.5, 1, 1.5, 2, 3 }, def = 1, range = { 0, 3 },
+	applies = "next", note = TEXT .. "applies_new_levels", mcm = "drx_da" })
+add("world", "m|drx_da/artefacts_spawn_chance", "list", { v = { 0, 5, 10, 15, 25 }, def = 15, range = { 0, 25 },
+	applies = "next", note = TEXT .. "applies_new_levels", mcm = "drx_da", unit = "pct" })
+add("world", "m|drx_da/disable_new_anomalies", "check", { def = false, applies = "next",
+	note = TEXT .. "applies_new_levels", mcm = "drx_da" })
+
+-- Tab 4. Difficulty and economy: the presets are chosen once (stock lists, stock strings); the 26 factors (g| / e|) are
+-- edited on an existing game with the steps of the stock pages gameplay_diff / economy_diff, they are not listed here
+add("difficulty", "w|difficulty", "list", { v = { 1, 2, 3 }, def = 1, when = "create", applies = "create",
+	texts = { "st_diff_1", "st_diff_2", "st_diff_3" } })
+add("difficulty", "w|economy", "list", { v = { 1, 2, 3 }, def = 1, when = "create", applies = "create",
+	texts = { "st_econ_1", "st_econ_2", "st_econ_3" } })
+
+-- Tab 5. Saves
+c_item("saves", "coop_autosave_interval", "list", { v = { 5, 10, 15, 20, 30, 60, 0 }, tail = 0, unit = "min" })
+c_item("saves", "coop_autosave_count", "list", { v = { 3, 5, 10, 20, 50 } })
+
+-- Tab 6. Other: no items, the snapshot of the machine's other options (coop_game_record.take_machine)
+
+-------------------------------------------------------------------------------
+-- Reading a raw value
+-------------------------------------------------------------------------------
+-- Typed value for a raw one, nil = invalid. Second result true = a valid value that is not in the list (extra).
+local function parse_value(item, raw)
+	local vt = item.vt
+	if vt == "bool" then
+		return to_bool(raw), false
+	elseif vt == "num" then
+		local n = to_number(raw)
+		if n == nil then return nil end
+		if item.int and abs(n - floor(n + 0.5)) > 1e-6 then return nil end
+		for _, e in ipairs(item.values) do
+			if abs(e[1] - n) <= EPS then return e[1], false end
+		end
+		local r = item.range
+		if not r then return nil end
+		if item.int then n = floor(n + 0.5) else n = floor(n * 10000 + 0.5) / 10000 end
+		if n < r[1] - EPS or n > r[2] + EPS then return nil end
+		return max(r[1], min(r[2], n)), true
+	elseif vt == "str" then
+		if type(raw) ~= "string" then return nil end
+		local s = lower(trim(raw))
+		if item.aliases and item.aliases[s] then s = item.aliases[s] end
+		for _, e in ipairs(item.values) do
+			if e[1] == s then return s, false end
+		end
+		return nil
+	elseif vt == "name" then
+		-- a character / faction name as the protocol checks it (char_name_valid)
+		if type(raw) ~= "string" then return nil end
+		local s = trim(raw)
+		if s == "" or #s > 64 or s:find("[^%w_%.%-]") then return nil end
+		return s, false
+	end
+	return nil
+end
+
+local function add_extra(item, v)
+	if item.vt ~= "num" then return end
+	local at = #item.values + 1
+	for i, e in ipairs(item.values) do
+		if e.tail or e[1] > v then
+			at = i
+			break
+		end
+	end
+	tinsert(item.values, at, { v, nil, extra = true })
+end
+
+-------------------------------------------------------------------------------
+-- Interface
+-------------------------------------------------------------------------------
+-- Items of a tab in display order. Only the tab list checks addon script presence.
+-- The launcher export runs without game scripts. item() and keys() keep the complete catalog for records.
+function items(tab)
+	local out = {}
+	for _, it in ipairs(BY_TAB[tab] or {}) do
+		local hidden = false
+		if it.hidden_by_script then
+			local ok, addon = pcall(function() return _G[it.hidden_by_script] end)
+			hidden = ok and addon
+		end
+		if not hidden then out[#out + 1] = it end
+	end
+	return out
+end
+
+function item(key)
+	return ITEM[key]
+end
+
+-- Every catalog key, tab by tab.
+function keys()
+	local out = {}
+	for _, tab in ipairs(TABS) do
+		for _, it in ipairs(BY_TAB[tab]) do out[#out + 1] = it.key end
+	end
+	return out
+end
+
+-- Can the key be changed? existing = the game exists already (its type is fixed). The factors g| e| s| are not in the
+-- catalog: they are set by the presets at creation and edited on an existing game. Any other key is not edited here.
+function editable(key, existing)
+	local it = ITEM[key]
+	if it then return not (existing and it.when == "create") end
+	if existing and type(key) == "string" then
+		local src = key:match("^(%a)|")
+		return src == "g" or src == "e" or src == "s"
+	end
+	return false
+end
+
+function default(key)
+	local it = ITEM[key]
+	if not it then return nil end
+	return it.def
+end
+
+-- Typed value for a raw one (a string from the file or the console, or already typed). A value in the list comes back as
+-- the list's own; a valid value outside the list is kept: it is added to the item as an extra entry so that nothing is
+-- changed silently. nil = unknown key or invalid value (out of range, wrong type, not a token of the list).
+function normalize(key, raw)
+	local it = ITEM[key]
+	if not it then return nil end
+	local v, extra = parse_value(it, raw)
+	if v == nil then return nil end
+	if extra then add_extra(it, v) end
+	return v
+end
+
+-- The form the record keeps for a typed value: a string; nil when the value is invalid for the key.
+function to_raw(key, v)
+	local it = ITEM[key]
+	if not it then return nil end
+	local val = parse_value(it, v)
+	if val == nil then return nil end
+	if it.vt == "bool" then
+		if it.src == "c" then return val and "1" or "0" end
+		return val and "true" or "false"
+	end
+	if it.vt == "num" then return num_str(val) end
+	return val
+end
+
+-- Canonical raw string of a raw value of the key ("0.300000" -> "0.3", "ON" -> "1" for a console flag); a value that is
+-- not valid for the key, or a key outside the catalog, comes back trimmed and unchanged. Nothing is added to the catalog.
+function canon(key, raw)
+	local s = to_raw(key, raw)
+	if s ~= nil then return s end
+	if type(raw) == "string" then return trim(raw) end
+	return tostring(raw)
+end
+
+-- "o|a/b" -> "o", "a/b"; a key without a source ("faction") -> nil
+function parse_key(key)
+	if type(key) ~= "string" then return nil end
+	local src, path = key:match("^(%a)|(.+)$")
+	return src, path
+end
+
+-- Drops the extra entries normalize added (a new screen starts from the catalog again).
+function reset_extras()
+	for _, it in pairs(ITEM) do
+		for i = #it.values, 1, -1 do
+			if it.values[i].extra then table.remove(it.values, i) end
+		end
+	end
+end
+
+-- Ids the string table st_coop_game.xml has to define for the catalog (sorted): tabs, items, values, hints. The stock
+-- strings (st_diff_N, st_econ_N) are not in it.
+function text_ids()
+	local seen, out = {}, {}
+	local function put(id)
+		if id and id:find("^" .. TEXT) and not seen[id] then
+			seen[id] = true
+			out[#out + 1] = id
+		end
+	end
+	for _, tab in ipairs(TABS) do
+		put(TEXT .. "tab_" .. tab)
+		for _, it in ipairs(BY_TAB[tab]) do
+			put(it.text)
+			put(it.note)
+			for _, e in ipairs(it.values) do put(e[2]) end
+		end
+	end
+	tsort(out)
+	return out
+end
